@@ -16,6 +16,10 @@ def main() -> None:
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     os.chdir(root)
+    # torchvision's native extension needs the CPU Torch DLLs on Windows.
+    # Keep the directory handle alive until the server exits.
+    dll_path = root / "runtime" / "Lib" / "site-packages" / "torch" / "lib"
+    torch_dlls = os.add_dll_directory(str(dll_path))
     os.environ.update({
         "HOST": "127.0.0.1", "DEVICE": "cpu",
         "YOLO_CONFIG_DIR": str(root / "data" / "ultralytics"),
@@ -67,6 +71,7 @@ def main() -> None:
             server.run(sockets=[listener])
         finally:
             finished.set()
+            torch_dlls.close()
         if not server.started:
             raise SystemExit(1)
 
