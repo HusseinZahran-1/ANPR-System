@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 
 def camera_export_xml(capture_id: str, filename: str | None, result: dict,
-                      captured: datetime, stamp: str, *, country: str | None = None) -> bytes:
+                      captured: datetime, stamp: str) -> bytes:
     root = ET.Element("FTP")
 
     def fields(parent, **values):
@@ -55,7 +55,7 @@ def camera_export_xml(capture_id: str, filename: str | None, result: dict,
         rectangle(picture, "plateRect", detection.get("box"))
         rectangle(picture, "vehicelRect", vehicle.get("box"))
     fields(root, plateCategory=None, plateSize=None, UUID=capture_id,
-           picNum=int(bool(filename)), country=country, area=None)
+           picNum=int(bool(filename)), country=None, area=None)
     gps = ET.SubElement(root, "DeviceGPSInfo")
     fields(gps, longitudeType=None, latitudeType=None)
     for coordinate in ("Longitude", "Latitude"):

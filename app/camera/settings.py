@@ -29,7 +29,6 @@ class CameraPreferences(BaseModel):
     transport: Literal["HTTP", "HTTPS"] | None = None
     bridge_alias: str = Field(default="", pattern=r"^(?:[a-z0-9][a-z0-9-]{0,39})?$")
 
-    export_verified_jordan_only: bool = False
     export_mode: Literal["both", "image", "xml"] = "both"
     export_prefix: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,48}$")
     export_xml_format: Literal["native", "camera"] = "native"

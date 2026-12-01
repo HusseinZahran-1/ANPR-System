@@ -189,8 +189,7 @@ def _reserve_name(folder: Path, basename: str) -> Path | None:
 def save_export(image: bytes, suffix: str, result: dict, *, source: str,
                 capture_id: str | None = None, captured_at: str | None = None,
                 camera_id: str | None = None,
-                export_mode: Literal["both", "image", "xml"] | None = None,
-                reviewed_jordan: bool = False) -> dict | None:
+                export_mode: Literal["both", "image", "xml"] | None = None) -> dict:
     """Save to the local day folder, publishing the XML after its original image."""
     capture_id = capture_id or uuid4().hex
     if suffix not in {".jpg", ".png"} or not re.fullmatch(r"[0-9a-f]{32}", capture_id):
@@ -199,8 +198,6 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
     from app.camera.ftp_xml import camera_export_xml
 
     preferences, _ = camera_preferences()
-    if preferences.export_verified_jordan_only and not reviewed_jordan:
-        return None
     mode = export_mode or preferences.export_mode
     now = datetime.now(timezone.utc)
     captured = datetime.fromisoformat(captured_at) if captured_at else now
@@ -234,8 +231,7 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
             files.append((export.image_filename, image))
         if export.xml_filename:
             if preferences.export_xml_format == "camera":
-                xml = camera_export_xml(export.id, export.image_filename, result, local, stamp,
-                                        country="Jordan" if reviewed_jordan else None)
+                xml = camera_export_xml(export.id, export.image_filename, result, local, stamp)
             else:
                 xml = _xml(export, image, result, source, captured.isoformat(), camera_id)
             files.append((export.xml_filename, xml))

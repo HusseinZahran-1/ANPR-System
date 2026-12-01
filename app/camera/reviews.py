@@ -15,9 +15,6 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.api.config import resolve_path
-from app.camera.settings import camera_preferences
-from app.capture_exports import save_export
-from app.validator.plate_parts import split_plate_text
 
 REVIEW_DIR = resolve_path(os.getenv("CAMERA_REVIEW_DIR") or "data/reviewed/live_feedback")
 _write_lock = threading.Lock()
@@ -85,36 +82,17 @@ def save_review(event: dict, payload: ReviewPayload) -> dict:
     REVIEW_DIR.mkdir(parents=True, exist_ok=True)
     image_path = REVIEW_DIR / record["saved_image_filename"]
     record_path = REVIEW_DIR / f"{event_id}.json"
-    preferences, _ = camera_preferences()
-    export = None
     with _write_lock:
         if image_path.exists() or record_path.exists():
             raise HTTPException(status_code=409, detail="this capture has already been reviewed")
         with image_path.open("xb") as stream:
             stream.write(image)
-        created_record = False
         try:
             with record_path.open("x", encoding="utf-8") as stream:
-                created_record = True
                 json.dump(record, stream, ensure_ascii=False, indent=2)
                 stream.write("\n")
-            if preferences.export_verified_jordan_only and payload.country == "JORDAN" and payload.plate_readable:
-                parts = split_plate_text(payload.corrected_text)
-                result = {**event["result"],
-                          "ocr_results": [{"text": normalized, "plate_parts": parts}]}
-                # The review confirms the text, but does not annotate its location.
-                # Keep the original boxes in the review record rather than attaching
-                # an unverified model box to the corrected plate.
-                result.update(detections=[], decisions=[], validations=[], vehicles=[])
-                export = save_export(image, suffix, result, source="camera",
-                                     capture_id=event_id, captured_at=event["captured_at"],
-                                     camera_id=event["camera_id"], reviewed_jordan=True)
         except Exception:
             image_path.unlink(missing_ok=True)
-            if created_record:
-                record_path.unlink(missing_ok=True)
             raise
-    response = {"review_id": event_id, "saved": True, "training_status": record["training_status"]}
-    if export is not None:
-        response["export"] = export
-    return response
+    return {"review_id": event_id, "saved": True,
+            "training_status": record["training_status"]}

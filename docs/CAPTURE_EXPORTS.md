@@ -53,11 +53,7 @@ empty fields and this single-image structure before deployment.
 
 POST /v1/predict accepts multipart export_mode=image, xml, or both. The old
 save_xml=true still requests both. Without either option v1 does not export.
-The operator can also update export_prefix, export_mode, export_xml_format,
-and export_verified_jordan_only via PUT /ops/camera-settings with X-Site-Admin-Key.
+The operator can also update export_prefix, export_mode, and export_xml_format
+via PUT /ops/camera-settings with X-Site-Admin-Key.
 
-When reviewer-confirmed Jordanian export is enabled, incoming captures remain in
-the review inbox but automatic exports are withheld. A readable reviewed capture
-confirmed as Jordanian exports the corrected text and a confirmed country.
-Foreign and unknown reviews do not produce exports. Existing archives and
-exports remain available. The reviewer checks the image before confirming.
+Exports follow the configured output mode without waiting for a manual review.
