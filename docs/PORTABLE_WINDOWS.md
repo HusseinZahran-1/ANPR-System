@@ -8,9 +8,10 @@ to stop the service.
 The bundle runs on the CPU with its own Python, dependencies and local weights.
 It opens a free loopback port, printed in the console along with the local URL.
 The dashboard and `/docs` are served on that address. For integration on the same
-computer, send multipart `file` to `POST /v1/predict`. Optional `export_mode` is
-`image`, `xml`, or `both`. Settings use the local administrator key generated in
-`data/portable.env`. This file becomes private as soon as the bundle runs.
+computer, open `/api` and use `INFERENCE_ADMIN_KEY` from `data/portable.env`
+to issue a client key. Send that key as `X-Inference-Key` and multipart
+`file` to `POST /v1/predict`. Optional `export_mode` is `image`, `xml`, or `both`.
+`/settings` uses `SITE_ADMIN_KEY` from the same private file.
 
 The launcher is for local testing. A physical camera or backend on a different
 computer needs a separate network deployment using the deployment guide.
