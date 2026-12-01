@@ -99,7 +99,7 @@ requestForm.addEventListener('submit', async event => {
   responseOutput.hidden = true;
   const payload = new FormData();
   payload.set('file', get('scene').files[0]);
-  if (get('save-xml').checked) payload.set('save_xml', 'true');
+  if (get('export-mode').value) payload.set('export_mode', get('export-mode').value);
   try {
     const result = await readResponse(await fetch('/v1/predict', {
       method: 'POST',
@@ -108,7 +108,7 @@ requestForm.addEventListener('submit', async event => {
     }));
     responseOutput.textContent = JSON.stringify(result, null, 2);
     responseOutput.hidden = false;
-    requestStatus.textContent = result.export ? 'Analysis complete. Image and XML saved.' : 'Analysis complete.';
+    requestStatus.textContent = result.export ? 'Analysis complete. Requested files saved.' : 'Analysis complete.';
   } catch (error) {
     requestStatus.textContent = error.message;
   } finally {

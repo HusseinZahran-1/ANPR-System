@@ -35,9 +35,9 @@ class Vehicle(BaseModel):
     detection_class: str
     det_conf: float
     vehicle_type: str
-    color: str | None = None
-    make: str | None = None
-    attribute_sources: dict[str, str] = Field(default_factory=dict)
+    color: str | None = Field(default=None, exclude=True)
+    make: str | None = Field(default=None, exclude=True)
+    attribute_sources: dict[str, str] = Field(default_factory=dict, exclude=True)
     plate_indices: list[int] = Field(default_factory=list)
     requires_human_review: bool = True
 

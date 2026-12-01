@@ -40,6 +40,9 @@
         <p class="muted">An alias creates <code>/camera/bridge/&lt;alias&gt;</code>. The stable upload path remains available.</p>
         <label>New camera API key (optional)<input id="new-camera-key" type="password" autocomplete="new-password" minlength="16" maxlength="128" pattern="[A-Za-z0-9_\-]{16,128}"></label>
         <p class="muted">Use at least 16 letters, numbers, underscores or hyphens. Save a new key only when ready to update camera clients.</p>
+        <label>Export filename prefix<input id="export-prefix" maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="JO_MVTC_BAYADER"></label>
+        <label>Export files<select id="export-mode"><option value="both">Image and XML</option><option value="image">Image only</option><option value="xml">XML only</option></select></label>
+        <label>XML format<select id="export-format"><option value="native">ANPR</option><option value="camera">Camera FTP</option></select></label>
         <button type="submit">Save camera settings</button>
       </form>
     </section>

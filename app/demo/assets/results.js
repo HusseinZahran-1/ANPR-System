@@ -21,7 +21,7 @@
     const parts = ocr?.plate_parts;
     const full = parts?.full_text || ocr?.text || '';
     const ambiguous = !parts?.plate_code && !parts?.plate_number && /^[0-9]{6}$/.test(full);
-    const awaitingReview = ambiguous ? 'Needs review' : 'Unresolved';
+    const awaitingReview = ambiguous ? 'Split needs review' : 'Unresolved';
     const result = element('div');
     result.append(fields([
       ['Full plate reading', full || 'Unreadable', 'full-plate'],
@@ -61,8 +61,6 @@
       const type = broad ? broad[0].toUpperCase() + broad.slice(1) : 'Unknown';
       card.append(fields([
         ['Vehicle type', type, 'vehicle-type'],
-        ['Vehicle color', vehicle.color ?? 'Unknown', 'vehicle-color'],
-        ['Make', vehicle.make ?? 'Unknown', 'vehicle-make'],
       ]));
       section.append(card);
     });
@@ -93,7 +91,7 @@
     const saved = result?.export;
     if (!saved) return null;
     const destination = saved.folder ? `Saved in ${saved.folder}` : 'Saved together';
-    return element('p', `${destination}: ${saved.image_filename} and ${saved.xml_filename}`,
+    return element('p', `${destination}: ${[saved.image_filename, saved.xml_filename].filter(Boolean).join(' and ')}`,
                    'export-note');
   }
 

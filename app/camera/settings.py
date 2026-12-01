@@ -29,6 +29,10 @@ class CameraPreferences(BaseModel):
     transport: Literal["HTTP", "HTTPS"] | None = None
     bridge_alias: str = Field(default="", pattern=r"^(?:[a-z0-9][a-z0-9-]{0,39})?$")
 
+    export_mode: Literal["both", "image", "xml"] = "both"
+    export_prefix: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,48}$")
+    export_xml_format: Literal["native", "camera"] = "native"
+
     @field_validator("public_host")
     @classmethod
     def validate_host(cls, value: str) -> str:
@@ -130,13 +134,16 @@ def get_camera_settings(response: Response) -> dict:
 
 @router.put("", dependencies=[Depends(_require_admin)])
 def update_camera_settings(update: CameraUpdate, response: Response) -> dict:
-    preferences = CameraPreferences(**update.model_dump(exclude={"camera_key"}))
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path)) as database, database:
         _ensure_table(database)
         database.execute("BEGIN IMMEDIATE")
-        _, previous_digest = _saved(database)
+        previous, previous_digest = _saved(database)
+        preferences = CameraPreferences.model_validate({
+            **previous.model_dump(),
+            **update.model_dump(exclude={"camera_key"}, exclude_unset=True),
+        })
         digest = _digest(update.camera_key) if update.camera_key else previous_digest
         database.execute(
             "INSERT INTO camera_settings (id, preferences, key_digest) VALUES (1, ?, ?) "

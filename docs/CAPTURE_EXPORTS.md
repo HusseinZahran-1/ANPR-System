@@ -7,12 +7,12 @@ project-relative default `data/processed/anpr_exports`.
 ```text
 data/processed/anpr_exports/
   2026-11-18/
-    ANPR_1200345_Black_BMW_Car.jpg
-    ANPR_1200345_Black_BMW_Car.xml
+    ANPR_1200345_Car.jpg
+    ANPR_1200345_Car.xml
 ```
 
 PNG uploads keep their original PNG bytes and extension. Each pair shares
-the basename `ANPR_<full-plate-reading>_<color>_<make>_<type>`, preserving
+the basename `ANPR_<full-plate-reading>_<type>`, preserving
 leading zeros. Uncertain or missing attributes use `Unknown`; the capture ID
 fills the plate position when there is no usable reading. All exports saved on
 the same day go into one folder dated in the Asia/Amman time zone. When a name
@@ -25,8 +25,7 @@ received image for troubleshooting.
 XML schema version 1 contains the source, timestamp, camera ID when available,
 date folder and filenames, original filename, byte count and SHA-256,
 full plate reading and parts, coordinates, OCR and detector evidence, validation
-and review decisions, and the selected vehicle's broad type, color, make
-and associated plate indexes. Unknown
+and review decisions, and the selected vehicle's broad type and associated plate indexes. Unknown
 attributes and ambiguous plate parts are represented by empty elements.
 
 The [versioned inference API](INFERENCE_API.md) keeps its default inference-only
@@ -36,3 +35,25 @@ console under `/api` can issue a dedicated client key and test either mode.
 
 Older per-capture exports may be migrated by an operator. The live view reads the local
 `.legacy-index.json` mapping for captures moved into a date folder.
+
+
+## Camera-style XML, names and output selection
+
+In /settings, use the site administrator key. Choose Image and XML, Image only,
+or XML only. A custom filename prefix uses PREFIX_YYYYMMDDhhmmssSSS_PLATE,
+with the capture time in Asia/Amman. Camera FTP format defaults to the prefix
+JO_MVTC_BAYADER. Both files share the same basename. A collision adds the
+capture ID. If no usable plate text exists, the capture ID occupies the plate slot.
+
+Camera FTP format uses the FTP root and camera field names, including dateTime,
+licensePlate, pictureInfoList, and country. Unsupported measurements and camera
+hardware metadata are empty. The picture entry names the file actually saved.
+XML-only exports have no picture entry. Confirm the consuming system accepts
+empty fields and this single-image structure before deployment.
+
+POST /v1/predict accepts multipart export_mode=image, xml, or both. The old
+save_xml=true still requests both. Without either option v1 does not export.
+The operator can also update export_prefix, export_mode, and export_xml_format
+via PUT /ops/camera-settings with X-Site-Admin-Key.
+
+Exports follow the configured output mode without waiting for a manual review.

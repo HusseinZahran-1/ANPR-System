@@ -7,6 +7,7 @@ import hmac
 import io
 import tempfile
 import threading
+from typing import Literal
 from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
@@ -161,7 +162,9 @@ def health() -> dict:
     }
 
 
-async def analyze_upload(file: UploadFile, *, camera: bool = False, export_source: str | None = None) -> dict:
+async def analyze_upload(file: UploadFile, *, camera: bool = False,
+                         export_source: str | None = None,
+                         export_mode: Literal["both", "image", "xml"] | None = None) -> dict:
     """Analyze a checked upload with the general or configured camera detector."""
     settings = get_settings()
     declared_type = (file.content_type or "").split(";")[0].strip().lower()
@@ -203,6 +206,7 @@ async def analyze_upload(file: UploadFile, *, camera: bool = False, export_sourc
                 try:
                     result["export"] = await run_in_threadpool(
                         save_export, content, suffix, result, source=export_source,
+                        **({"export_mode": export_mode} if export_mode else {}),
                     )
                 except OSError as exc:
                     raise HTTPException(status_code=503, detail="capture export could not be saved") from exc
@@ -330,11 +334,15 @@ def inference_ready() -> dict:
         503: "Profile unavailable or service key missing",
     }.items()},
 )
-async def predict_v1(file: UploadFile = File(...), save_xml: bool = Form(False)) -> dict:
+async def predict_v1(file: UploadFile = File(...), save_xml: bool = Form(False),
+                     export_mode: Literal["both", "image", "xml"] | None = Form(None)) -> dict:
     """Analyze a scene and optionally save an image/XML pair."""
     try:
         profile, checkpoints = await run_in_threadpool(load_inference_profile)
-        result = await analyze_upload(file, camera=True, export_source="api" if save_xml else None)
+        export_options = {"export_mode": export_mode or "both"} if export_mode or save_xml else {}
+        result = await analyze_upload(
+            file, camera=True, export_source="api" if export_options else None, **export_options,
+        )
     except HTTPException as exc:
         if exc.status_code == 422 and str(exc.detail).startswith("could not process image:"):
             raise HTTPException(status_code=422, detail="could not process image") from exc
