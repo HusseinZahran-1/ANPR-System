@@ -21,6 +21,10 @@ function show(settings) {
   el('public-port').placeholder = settings.effective.port;
   el('transport').value = values.transport ?? '';
   el('bridge-alias').value = values.bridge_alias;
+  el('export-jordan-only').checked = values.export_verified_jordan_only;
+  el('export-prefix').value = values.export_prefix;
+  el('export-mode').value = values.export_mode;
+  el('export-format').value = values.export_xml_format;
   el('new-camera-key').value = '';
   el('bridge-url').textContent = settings.effective.bridge_url ?? settings.effective.bridge_path;
   el('editable').hidden = false;
@@ -55,6 +59,10 @@ el('save-settings').addEventListener('submit', async event => {
         public_port: el('public-port').value ? Number(el('public-port').value) : null,
         transport: el('transport').value || null,
         bridge_alias: el('bridge-alias').value.trim(),
+        export_verified_jordan_only: el('export-jordan-only').checked,
+        export_prefix: el('export-prefix').value.trim(),
+        export_mode: el('export-mode').value,
+        export_xml_format: el('export-format').value,
         camera_key: cameraKey || null,
       }),
     }));

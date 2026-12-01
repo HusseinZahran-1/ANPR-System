@@ -83,7 +83,7 @@ def save_capture(*, image: bytes, content_type: str, camera_id: str,
     return record
 
 
-def save_capture_export(record: dict, image: bytes, result: dict) -> dict:
+def save_capture_export(record: dict, image: bytes, result: dict) -> dict | None:
     suffix = Path(record["image_path"]).suffix
     try:
         return save_export(image, suffix, result, source="camera",

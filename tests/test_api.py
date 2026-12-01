@@ -400,8 +400,8 @@ def test_demo_saves_original_and_matching_xml(api, monkeypatch, tmp_path):
     directory = tmp_path / "exports" / saved["folder"]
     image = directory / saved["image_filename"]
     xml = directory / saved["xml_filename"]
-    assert image.name == "ANPR_1200345_Black_Mercedes-Benz_Car.png"
-    assert xml.name == "ANPR_1200345_Black_Mercedes-Benz_Car.xml"
+    assert image.name == "ANPR_1200345_Car.png"
+    assert xml.name == "ANPR_1200345_Car.xml"
     assert image.read_bytes() == content
     root = ElementTree.parse(xml).getroot()
     assert root.find("image").attrib["filename"] == image.name
@@ -410,8 +410,8 @@ def test_demo_saves_original_and_matching_xml(api, monkeypatch, tmp_path):
     assert root.find("export").get("folder") == saved["folder"]
     assert root.findtext("./vehicles/vehicle/vehicle_type") == "Car"
     assert root.find("./vehicles/vehicle/vehicle_category") is None
-    assert root.findtext("./vehicles/vehicle/color") == "Black"
-    assert root.findtext("./vehicles/vehicle/make") == "Mercedes-Benz"
+    assert root.find("./vehicles/vehicle/color") is None
+    assert root.find("./vehicles/vehicle/make") is None
     assert set(directory.iterdir()) == {image, xml}
 
 
@@ -447,7 +447,7 @@ def test_export_without_a_plate_uses_anpr_and_capture_id(monkeypatch, tmp_path):
 
     monkeypatch.setenv("ANPR_EXPORT_DIR", str(tmp_path))
     result = save_export(png_bytes(), ".png", {"ocr_results": []}, source="upload")
-    base = f"ANPR_{result['id']}_Unknown_Unknown_Unknown"
+    base = f"ANPR_{result['id']}_Unknown"
     assert result["image_filename"] == base + ".png"
     assert result["xml_filename"] == base + ".xml"
 
