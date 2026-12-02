@@ -34,6 +34,16 @@ camera upload key and inference keys each retain their own scope.
   to switch. Saving it replaces the active `X-Camera-Key` without a restart.
   The service stores a digest and the settings page never returns the key.
   Direct ISAPI2 pushes continue to authenticate with their existing path token.
+
+The ISAPI2 section includes the receiver switch, HTTP/HTTPS, host, port, an
+optional Host URL name, heartbeat interval, and uploaded picture type. Save and
+use **Copy camera settings** to copy the advertised values into the physical
+camera. The custom name appears in `/camera/isapi2/<name>/<token>`. The
+generated Host URL is private. The camera should use **None** for HTTP
+authentication and leave **Platform Response Verification** off for the JSON
+acknowledgement currently returned by this service. The Host URL token still
+authenticates the push. The advertisement does not write settings to camera
+hardware. Host and transport must already be configured on the listener or proxy.
 - `CAMERA_SETTINGS_DB` selects the private SQLite settings store. Include the
   store in operator backups to retain overrides and the active key digest.
 

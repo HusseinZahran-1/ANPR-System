@@ -25,7 +25,7 @@ from app.api.config import get_settings
 from app.api.routes import analyze_upload
 from app.camera.archive import complete_capture, save_capture_export, save_capture
 from app.camera.events import events
-from app.camera.settings import camera_destination
+from app.camera.settings import camera_preferences, isapi_destination
 from app.camera.viewer import authorize_viewer
 
 router = APIRouter(prefix="/camera/isapi2", tags=["camera"])
@@ -89,8 +89,22 @@ def _extract(body: bytes, content_type: str, max_image_bytes: int) -> tuple[byte
 
 @router.post("/{token}")
 async def receive_isapi2(request: Request, token: str) -> dict:
+    return await _receive_isapi2(request, token)
+
+
+@router.post("/{alias}/{token}")
+async def receive_isapi2_alias(request: Request, alias: str, token: str) -> dict:
+    return await _receive_isapi2(request, token, alias)
+
+
+async def _receive_isapi2(request: Request, token: str, alias: str | None = None) -> dict:
     """Accept a camera push authenticated by an opaque URL path token."""
     settings = get_settings()
+    preferences, _ = camera_preferences()
+    if not preferences.isapi_enabled:
+        raise HTTPException(status_code=503, detail="ISAPI2 receiver is disabled")
+    if alias is not None and alias != preferences.isapi_alias:
+        raise HTTPException(status_code=404, detail="ISAPI2 path is not configured")
     if not settings.camera_isapi_token:
         raise HTTPException(status_code=503, detail="CAMERA_ISAPI_TOKEN is not configured")
     if not hmac.compare_digest(token, settings.camera_isapi_token):
@@ -115,6 +129,10 @@ async def receive_isapi2(request: Request, token: str) -> dict:
         # Camera heartbeats carry no picture and should not create an ANPR event.
         if b"heartbeat" in body[:100_000].lower():
             return {"status": "ok", "message": "heartbeat received"}
+        if preferences.isapi_picture_type == "Not Upload Picture" and any(
+            part["content_type"] in {"application/xml", "text/xml", "application/json"} for part in parts
+        ):
+            return {"status": "ok", "message": "metadata received"}
         raise HTTPException(status_code=422, detail="no JPEG or PNG scene image found in camera payload")
     upload = UploadFile(file=io.BytesIO(image), filename=filename,
                         headers=Headers({"content-type": mime}))
@@ -150,10 +168,6 @@ def isapi2_setup(request: Request, response: Response, x_camera_key: str | None 
     authorize_viewer(request, x_camera_key, settings)
     if not settings.camera_isapi_token:
         raise HTTPException(status_code=503, detail="CAMERA_ISAPI_TOKEN is not configured")
-    destination = camera_destination(settings)
     response.headers["Cache-Control"] = "no-store"
-    return {"version": destination["transport"], "host_ip": destination["host"],
-            "host_port": destination["port"],
-            "host_url": "/camera/isapi2/" + settings.camera_isapi_token,
-            "heartbeat_interval_s": 0, "uploaded_picture_type": "Detection Picture",
-            "authentication_mode": "None", "platform_response_verification": False}
+    preferences, _ = camera_preferences()
+    return isapi_destination(settings, preferences)

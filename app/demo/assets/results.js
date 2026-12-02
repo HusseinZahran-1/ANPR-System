@@ -17,21 +17,44 @@
     return list;
   }
 
-  function plateFields(ocr) {
+  function plateFields(ocr, onSplit) {
     const parts = ocr?.plate_parts;
     const full = parts?.full_text || ocr?.text || '';
-    const ambiguous = !parts?.plate_code && !parts?.plate_number && /^[0-9]{6}$/.test(full);
-    const awaitingReview = ambiguous ? 'Split needs review' : 'Unresolved';
+    const choose = /^[0-9]{5,6}$/.test(full) &&
+      (!parts?.plate_code || parts.split_basis === 'visual_ctc_gap');
     const result = element('div');
-    result.append(fields([
+    const plate = fields([
       ['Full plate reading', full || 'Unreadable', 'full-plate'],
-      ['Registration code', parts?.plate_code ?? awaitingReview, 'plate-part'],
-      ['Plate number', parts?.plate_number ?? awaitingReview, 'plate-part'],
-    ]));
-    if (ambiguous) {
-      const options = [1, 2].map(cut => `${full.slice(0, cut)} + ${full.slice(cut)}`);
-      result.append(element('p', `Possible code + number: ${options.join(' or ')}. Check the plate image.`,
-                            'plate-split-note'));
+      ['Registration code', parts?.plate_code ?? '—', 'plate-part'],
+      ['Plate number', parts?.plate_number ?? '—', 'plate-part'],
+    ]);
+    result.append(plate);
+    if (parts?.split_basis === 'reviewed_explicit_separator') {
+      result.append(element('p', 'Split confirmed from the image.', 'plate-split-note'));
+    } else if (choose) {
+      const note = element('p', parts?.plate_code ? 'Suggested split. Confirm it from the image.' :
+        'Choose the split shown on the plate.', 'plate-split-note');
+      note.setAttribute('aria-live', 'polite');
+      const choices = element('div', undefined, 'plate-split-choices');
+      choices.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px';
+      const buttons = [1, 2].map(cut => {
+        const code = full.slice(0, cut);
+        const number = full.slice(cut);
+        const button = element('button', `${code} + ${number}`);
+        button.type = 'button';
+        button.className = 'secondary';
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => {
+          const values = plate.querySelectorAll('dd');
+          values[1].textContent = code;
+          values[2].textContent = number;
+          buttons.forEach(option => option.setAttribute('aria-pressed', String(option === button)));
+          note.textContent = onSplit?.(code, number) || 'Split selected for this preview.';
+        });
+        return button;
+      });
+      choices.append(...buttons);
+      result.append(note, choices);
     }
     return result;
   }

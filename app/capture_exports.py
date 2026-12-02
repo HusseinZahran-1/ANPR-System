@@ -146,11 +146,9 @@ def _export_vehicle_type(vehicle: dict) -> str | None:
     return (vehicle.get("detection_class") or "").title() or None
 
 
-def _filename_attribute(value: str | None) -> str:
-    return re.sub(r"[^A-Za-z0-9]+", "-", value or "")[:24].strip("-") or "Unknown"
-
-
 def export_basename(result: dict, capture_id: str) -> str:
+    from app.export_names import filename_attribute
+
     readings = result.get("ocr_results", [])
     reading = readings[0] if readings else {}
     parts = reading.get("plate_parts") or {}
@@ -158,9 +156,31 @@ def export_basename(result: dict, capture_id: str) -> str:
     vehicles = result.get("vehicles", [])
     primary = vehicles[0] if vehicles else {}
     vehicle_type = _export_vehicle_type(primary)
-    attributes = [_filename_attribute(vehicle_type)]
+    attributes = [filename_attribute(vehicle_type)]
 
     return "_".join(["ANPR", plate if 1 <= len(plate) <= 16 else capture_id, *attributes])
+
+
+def capture_basename(preferences, result: dict, capture_id: str, stamp: str,
+                     camera_id: str | None = None) -> str:
+    from app.export_names import filename_attribute, render_template
+
+    prefix = preferences.export_prefix or ("JO_MVTC_BAYADER" if preferences.export_xml_format == "camera" else "ANPR")
+    readings = result.get("ocr_results") or []
+    reading = readings[0] if readings else {}
+    plate = normalize_text((reading.get("plate_parts") or {}).get("full_text") or reading.get("text", ""))
+    if not 1 <= len(plate) <= 16:
+        plate = capture_id
+    if preferences.export_name_template:
+        vehicles = result.get("vehicles") or []
+        vehicle_type = _export_vehicle_type(vehicles[0]) if vehicles else None
+        return render_template(preferences.export_name_template, {
+            "prefix": prefix, "timestamp": stamp, "plate": plate, "capture_id": capture_id,
+            "vehicle_type": filename_attribute(vehicle_type), "camera_id": filename_attribute(camera_id),
+        })
+    if preferences.export_prefix or preferences.export_xml_format == "camera":
+        return f"{prefix}_{stamp}_{plate}"
+    return export_basename(result, capture_id)
 
 
 def export_root() -> Path:
@@ -212,13 +232,7 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
     local = captured.astimezone(ZoneInfo("Asia/Amman"))
     stamp = local.strftime("%Y%m%d%H%M%S%f")[:-3]
     day = local.date().isoformat()
-    basename = export_basename(result, capture_id)
-    if preferences.export_prefix or preferences.export_xml_format == "camera":
-        readings = result.get("ocr_results") or []
-        reading = readings[0] if readings else {}
-        plate = normalize_text((reading.get("plate_parts") or {}).get("full_text") or reading.get("text", ""))
-        prefix = preferences.export_prefix or "JO_MVTC_BAYADER"
-        basename = f"{prefix}_{stamp}_{plate if 1 <= len(plate) <= 16 else capture_id}"
+    basename = capture_basename(preferences, result, capture_id, stamp, camera_id)
     folder = export_root() / day
     folder.mkdir(parents=True, exist_ok=True)
 
