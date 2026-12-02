@@ -54,20 +54,20 @@
       const card = element('div', undefined, 'vehicle-card');
       const plateRefs = (vehicle.plate_indices ?? []).map(i => i + 1);
       const association = plateRefs.length
-        ? ` Â· Linked to plate ${plateRefs.join(', ')}`
-        : ' Â· No plate linked';
-      card.append(element('div', `Primary vehicle${association}`, 'vehicle-note'));
-      const broad = vehicle.detection_class || '';
-      const type = broad ? broad[0].toUpperCase() + broad.slice(1) : 'Unknown';
-      card.append(fields([
-        ['Vehicle type', type, 'vehicle-type'],
-      ]));
+        ? `Linked to plate ${plateRefs.join(', ')}`
+        : 'Visible vehicle · no mapped plate';
+      card.append(element('p', association, 'vehicle-note'));
+      const type = vehicle.type_ambiguous ? 'Uncertain' : (vehicle.vehicle_type || 'Unknown');
+      card.append(fields([['Vehicle type', type, 'vehicle-type']]));
+      if (vehicle.type_ambiguous) {
+        card.append(element('p', 'The detector returned competing types for this vehicle. Check the image.',
+                            'vehicle-note'));
+      } else if (vehicle.detection_pass === 'recovery') {
+        card.append(element('p', 'Vehicle linked on a second detection pass. Check the image.',
+                            'vehicle-note'));
+      }
       section.append(card);
     });
-    const note = result.vehicle_status === 'detection_only'
-      ? 'Basic detection only. Vehicle attributes are unavailable.'
-      : 'Vehicle attributes are estimates. Verify them against the image.';
-    section.append(element('p', note, 'vehicle-note'));
     return section;
   }
 

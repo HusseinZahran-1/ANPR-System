@@ -35,6 +35,8 @@ class Vehicle(BaseModel):
     detection_class: str
     det_conf: float
     vehicle_type: str
+    type_ambiguous: bool = False
+    detection_pass: Literal["standard", "recovery"] = "standard"
     color: str | None = Field(default=None, exclude=True)
     make: str | None = Field(default=None, exclude=True)
     attribute_sources: dict[str, str] = Field(default_factory=dict, exclude=True)
@@ -44,26 +46,31 @@ class Vehicle(BaseModel):
 
     @model_validator(mode="after")
     def normalize_vehicle_type(self) -> Vehicle:
-        self.vehicle_type = self.detection_class.title()
+        self.vehicle_type = "Unknown" if self.type_ambiguous else self.detection_class.title()
         self.attribute_sources = {key: value for key, value in self.attribute_sources.items()
                                   if key in {"color", "make"}}
         return self
 
 
+def _covering_vehicles(vehicles: list[Vehicle], plate_box: Box) -> list[Vehicle]:
+    px1, py1, px2, py2 = plate_box
+    if px2 <= px1 or py2 <= py1:
+        return []
+    area = (px2 - px1) * (py2 - py1)
+    matches = []
+    for vehicle in vehicles:
+        x1, y1, x2, y2 = vehicle.box
+        width = max(0, min(px2, x2) - max(px1, x1))
+        height = max(0, min(py2, y2) - max(py1, y1))
+        if width * height >= 0.85 * area:
+            matches.append(vehicle)
+    return matches
+
+
 def _assign_plates(vehicles: list[Vehicle], plates: list[dict]) -> None:
     """Link a plate to a unique containing vehicle in upright image coordinates."""
     for index, plate in enumerate(plates):
-        px1, py1, px2, py2 = plate["box"]
-        area = (px2 - px1) * (py2 - py1)
-        if px2 <= px1 or py2 <= py1:
-            continue
-        matches = []
-        for vehicle in vehicles:
-            x1, y1, x2, y2 = vehicle.box
-            width = max(0, min(px2, x2) - max(px1, x1))
-            height = max(0, min(py2, y2) - max(py1, y1))
-            if width * height >= 0.85 * area:
-                matches.append(vehicle)
+        matches = _covering_vehicles(vehicles, plate["box"])
         if len(matches) == 1:
             matches[0].plate_indices.append(index)
 
@@ -79,6 +86,37 @@ def select_primary_vehicle(vehicles: list[Vehicle]) -> Vehicle | None:
         (vehicle.box[2] - vehicle.box[0]) * (vehicle.box[3] - vehicle.box[1]),
         vehicle.det_conf,
     ))
+
+
+def _vehicle_iou(first: Box, second: Box) -> float:
+    x1, y1, x2, y2 = first
+    a1, b1, a2, b2 = second
+    overlap = max(0, min(x2, a2) - max(x1, a1)) * max(0, min(y2, b2) - max(y1, b1))
+    union = (x2 - x1) * (y2 - y1) + (a2 - a1) * (b2 - b1) - overlap
+    return overlap / union if union > 0 else 0.0
+
+
+def collapse_vehicle_duplicates(vehicles: list[Vehicle]) -> list[Vehicle]:
+    """Group nearly identical boxes for one body before linking the plate."""
+    groups: list[list[Vehicle]] = []
+    for vehicle in sorted(vehicles, key=lambda item: item.det_conf, reverse=True):
+        for group in groups:
+            if all(
+                (vehicle.detection_class == "motorcycle") == (other.detection_class == "motorcycle")
+                and _vehicle_iou(vehicle.box, other.box) >= 0.90
+                for other in group
+            ):
+                group.append(vehicle)
+                break
+        else:
+            groups.append([vehicle])
+    representatives = []
+    for group in groups:
+        primary = group[0]
+        if len({item.detection_class for item in group}) > 1:
+            primary = primary.model_copy(update={"type_ambiguous": True, "vehicle_type": "Unknown"})
+        representatives.append(primary)
+    return representatives
 
 
 class VehicleAttributes:
@@ -197,9 +235,10 @@ class VehicleAnalyzer:
         self.attributes = attributes
         self.device = device
 
-    def run(self, path: Path, plates: list[dict]) -> tuple[list[Vehicle], VehicleStatus]:
+    def _predict(self, path: Path, *, recovery: bool = False) -> list[Vehicle]:
         detection = self.detector.predict(str(path), classes=list(COCO_VEHICLES),
-                                          imgsz=960, conf=0.30, iou=0.50, max_det=10,
+                                          imgsz=1280 if recovery else 960,
+                                          conf=0.15 if recovery else 0.30, iou=0.50, max_det=10,
                                           device=self.device, verbose=False)[0]
         height, width = detection.orig_shape
         vehicles = []
@@ -211,11 +250,20 @@ class VehicleAnalyzer:
             if pixels[0] < pixels[2] and pixels[1] < pixels[3]:
                 kind = COCO_VEHICLES[int(cls)]
                 vehicles.append(Vehicle(box=pixels, detection_class=kind,
-                                        det_conf=round(conf, 6), vehicle_type=kind.title()))
+                                        det_conf=round(conf, 6), vehicle_type=kind.title(),
+                                        detection_pass="recovery" if recovery else "standard"))
+        return collapse_vehicle_duplicates(vehicles)
 
+    def run(self, path: Path, plates: list[dict]) -> tuple[list[Vehicle], VehicleStatus]:
+        vehicles = self._predict(path)
         _assign_plates(vehicles, plates)
         if plates:
+            has_covering_box = bool(_covering_vehicles(vehicles, plates[0]["box"]))
             vehicles = [vehicle for vehicle in vehicles if 0 in vehicle.plate_indices]
+            if not vehicles and not has_covering_box:
+                recovered = self._predict(path, recovery=True)
+                _assign_plates(recovered, plates)
+                vehicles = [vehicle for vehicle in recovered if 0 in vehicle.plate_indices]
             if not vehicles:
                 return [], "unassociated"
         primary = select_primary_vehicle(vehicles)

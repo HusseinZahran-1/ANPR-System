@@ -125,7 +125,7 @@ def _xml(export: CaptureExport, image: bytes, result: dict, source: str, capture
     })
     for value in result.get("vehicles", []):
         vehicle = ET.SubElement(vehicles, "vehicle")
-        vehicle_type = (value.get("detection_class") or "").title() or None
+        vehicle_type = _export_vehicle_type(value)
         _add_fields(vehicle, {
             "type": vehicle_type,
             "vehicle_type": vehicle_type,
@@ -140,6 +140,12 @@ def _xml(export: CaptureExport, image: bytes, result: dict, source: str, capture
     ET.indent(root)
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
+def _export_vehicle_type(vehicle: dict) -> str | None:
+    if vehicle.get("type_ambiguous"):
+        return "Unknown"
+    return (vehicle.get("detection_class") or "").title() or None
+
+
 def _filename_attribute(value: str | None) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "-", value or "")[:24].strip("-") or "Unknown"
 
@@ -151,7 +157,7 @@ def export_basename(result: dict, capture_id: str) -> str:
     plate = normalize_text(parts.get("full_text") or reading.get("text", ""))
     vehicles = result.get("vehicles", [])
     primary = vehicles[0] if vehicles else {}
-    vehicle_type = (primary.get("detection_class") or "").title()
+    vehicle_type = _export_vehicle_type(primary)
     attributes = [_filename_attribute(vehicle_type)]
 
     return "_".join(["ANPR", plate if 1 <= len(plate) <= 16 else capture_id, *attributes])
