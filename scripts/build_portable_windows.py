@@ -41,15 +41,24 @@ def main():
         if not (args.weights_root / name).is_file():
             parser.error(f"missing checkpoint: {name}")
 
+    git = ["git", "-C", str(args.source)]
+    changed = subprocess.check_output(
+        [*git, "status", "--porcelain", "--untracked-files=no", "--",
+         "app", "docs/PORTABLE_WINDOWS.md", "scripts/portable_launcher.py"],
+        text=True,
+    )
+    if changed.strip():
+        parser.error("commit the reviewed application and portable documentation before packaging")
+    revision = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
     out = args.output.resolve()
     out.mkdir(parents=True)
     tracked = subprocess.check_output(
-        ["git", "-C", str(args.source), "ls-files", "-z", "--", "app"],
+        [*git, "ls-files", "-z", "--", "app"],
         text=True,
     ).split("\0")
     for filename in filter(None, tracked):
         subprocess.run(
-            ["git", "-C", str(args.source), "ls-files", "--error-unmatch", filename],
+            [*git, "ls-files", "--error-unmatch", filename],
             check=True, stdout=subprocess.DEVNULL,
         )
         target = out / filename
@@ -96,12 +105,11 @@ def main():
         + "CAMERA_MERGE_FALLBACK_FRAGMENTS=true\nCAMERA_AUTO_CONNECT_LOCAL=true\n",
         encoding="ascii",
     )
-    revision = subprocess.check_output(["git", "-C", str(args.source), "rev-parse", "HEAD"], text=True).strip()
     (out / "VERSION.json").write_text(
         json.dumps({"version": args.version, "source": revision, "checkpoint_sha256": hashes}, indent=2),
         encoding="utf-8",
     )
-    launcher = Path(__file__).with_name("portable_launcher.py")
+    launcher = args.source / "scripts/portable_launcher.py"
     shutil.copyfile(launcher, out / launcher.name)
     (out / "Start-ANPR.cmd").write_text(
         '@echo off\nsetlocal\ncd /d "%~dp0"\n"%~dp0runtime\\python.exe" -B "%~dp0portable_launcher.py" %*\n'

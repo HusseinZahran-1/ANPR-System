@@ -7,7 +7,6 @@ import io
 import json
 import os
 import threading
-from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -128,39 +127,11 @@ def complete_capture(record: dict, *, result: dict | None = None,
 
 def recent_captures(limit: int = 10) -> list[tuple[dict, bytes]]:
     """Load the newest analyzed captures so the live page survives restarts."""
-    log = ARCHIVE_DIR / "events.jsonl"
-    if not log.is_file():
-        return []
-    recent: deque[dict] = deque(maxlen=limit)
-    with log.open(encoding="utf-8") as source:
-        for line in source:
-            try:
-                item = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if item.get("status") == "analyzed":
-                recent.append(item)
     loaded = []
-    root = ARCHIVE_DIR.resolve()
-    for item in recent:
-        event_id = item.get("event_id", "")
-        if len(event_id) != 32 or any(ch not in "0123456789abcdef" for ch in event_id):
-            continue
-        day = item.get("captured_at", "")[:10]
-        record_path = root / "records" / day / f"{event_id}.json"
-        try:
-            record = json.loads(record_path.read_text(encoding="utf-8"))
-            image_path = (root / record["image_path"]).resolve()
-            if not image_path.is_relative_to(root):
-                continue
-            image = image_path.read_bytes()
-            if hashlib.sha256(image).hexdigest() != record["image_sha256"]:
-                continue
-            if record.get("status") != "analyzed" or not isinstance(record.get("result"), dict):
-                continue
-        except (OSError, KeyError, ValueError, json.JSONDecodeError):
-            continue
-        loaded.append((record, image))
+    for record in reversed(recent_records(limit)):
+        image = _verified_image(record)
+        if image is not None:
+            loaded.append((record, image))
     return loaded
 
 
@@ -195,9 +166,12 @@ def _record_from_index(item: dict) -> dict | None:
         day = datetime.fromisoformat(item["captured_at"]).date().isoformat()
         record = json.loads((ARCHIVE_DIR / "records" / day / f"{event_id}.json")
                             .read_text(encoding="utf-8"))
-        if record.get("event_id") != event_id or record.get("status") != "analyzed":
+        if not isinstance(record, dict) or record.get("event_id") != event_id or record.get("status") != "analyzed":
             return None
         if not isinstance(record.get("result"), dict):
+            return None
+        if any(not isinstance(record.get(key), str) for key in
+               ("captured_at", "camera_id", "original_filename", "image_sha256", "content_type")):
             return None
         image_path = (ARCHIVE_DIR / record["image_path"]).resolve()
         if not image_path.is_relative_to(ARCHIVE_DIR.resolve()) or not image_path.is_file():
@@ -209,20 +183,37 @@ def _record_from_index(item: dict) -> dict | None:
 
 def recent_records(limit: int = 10) -> list[dict]:
     """Return newest completed camera analyses from the shared disk inbox."""
+    if limit <= 0:
+        return []
     found = []
+    seen = set()
     for line in _reverse_log_lines():
         try:
             item = json.loads(line)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             continue
-        if item.get("status") != "analyzed":
+        if not isinstance(item, dict) or item.get("status") != "analyzed":
             continue
         record = _record_from_index(item)
-        if record is not None:
+        if record is not None and record["event_id"] not in seen:
+            seen.add(record["event_id"])
             found.append(record)
         if len(found) >= limit:
             break
     return found
+
+
+def _verified_image(record: dict) -> bytes | None:
+    try:
+        image_path = (ARCHIVE_DIR / record["image_path"]).resolve()
+        if not image_path.is_relative_to(ARCHIVE_DIR.resolve()):
+            return None
+        image = image_path.read_bytes()
+        if hashlib.sha256(image).hexdigest() == record["image_sha256"]:
+            return image
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
+    return None
 
 
 def stored_capture(event_id: str) -> tuple[dict, bytes] | None:
@@ -232,13 +223,10 @@ def stored_capture(event_id: str) -> tuple[dict, bytes] | None:
     for path in (ARCHIVE_DIR / "records").glob(f"*/{event_id}.json"):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
-            if record.get("event_id") != event_id or record.get("status") != "analyzed":
+            if not isinstance(record, dict) or record.get("event_id") != event_id or record.get("status") != "analyzed":
                 continue
-            image_path = (ARCHIVE_DIR / record["image_path"]).resolve()
-            if not image_path.is_relative_to(ARCHIVE_DIR.resolve()):
-                continue
-            image = image_path.read_bytes()
-            if hashlib.sha256(image).hexdigest() == record["image_sha256"]:
+            image = _verified_image(record)
+            if image is not None and isinstance(record.get("content_type"), str):
                 return record, image
         except (OSError, KeyError, ValueError, json.JSONDecodeError):
             continue
