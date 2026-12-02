@@ -82,3 +82,56 @@ left than v4. It falls back to v4 without a geometric row proposal. The measured
 composition applies it only to the final recovery detector stage, preserving
 v4 on primary and first-fallback crops. OCR weights remain frozen.
 See [recovery ablations and evidence](RECOVERY_AND_FRAGMENTS.md).
+
+## Compact crop pilot
+
+`rectify_unfold_compact_v6` uses a cut at 42% of the crop height when the
+crop is at least 30 pixels tall, the width-to-height ratio is below 1.8,
+and the existing rectifier finds no elongated single row. Other crops use
+v4. The transform uses geometry alone and preserves the order of the two
+pieces. For an isolated camera replay, set
+`OCR_LAYOUT_MODE=rectify_unfold_compact_v6` with the active OCR checkpoint.
+
+An assistant visually transcribed the sampled crops before running OCR.
+The sample included 16 readable two-row views and 17 readable single-row
+controls with compact detector boxes. Three unreadable or non-plate
+crops were excluded. The nine screened two-row views had distinct
+transcripts and no known membership in the inspected model data or earlier
+development samples.
+
+| Full-scene replay | Active OCR with v4 | Active OCR with v6 |
+| --- | ---: | ---: |
+| All reviewed two-row views | 13/16 | 15/16 |
+| Nine screened two-row identities | 6/9 | 9/9 |
+| Compact single-row controls | 16/17 | 16/17 |
+| Earlier camera replay, readable views | 21/22 | 22/22 |
+| Established positive development scenes | 67/80 | 69/80 |
+| Authority probe | 5/5 | 5/5 |
+
+The 42% crop corrected three screened two-row readings but added a digit
+to one previously correct reading in the remaining seven two-row views.
+Three established scenes also lost an exact reading, despite the net
+gain across that cohort. The nine foreign controls produced eight
+Jordanian-format matches under both settings. These replays cover one
+camera and reused development data. Four corrected camera cases passed
+HTTP upload, the latest-event feed, original image retrieval, and the
+separate plate code response with isolated storage.
+
+The disjoint training review admitted eight verified two-row identities
+from 24 additional compact crops. The targeted set has 1,065 train and
+110 validation crops. The 110 validation rows match the parent manifest.
+The split audit found zero shared identities, exact duplicates, or pairs
+meeting the configured perceptual similarity threshold.
+
+Two CRNN fine-tunes used v6 preprocessing and the same warm start. The
+first used 1,057 train crops and selected epoch two of four. The targeted
+run used 1,065 train crops and selected epoch four of four. Both reached
+96/110 exact and 4.51% CER with v6. The active model on those same crops
+reached 96/110 and 4.09% CER with v4, and 96/110 and 4.80% CER with v6.
+The two fine-tunes both reached 22/22 in the earlier camera replay and
+15/16 in the compact two-row replay. Across the 80 established scenes,
+the first fine-tune scored 67 and the targeted fine-tune scored 65.
+The compact pilot remains opt-in with the active weights. Applying it together with the recent
+detector candidate yielded 67/80 exact across the established scene replay,
+compared with 69/80 for the compact crop pilot alone and 70/80 for the
+detector candidate alone. The existing production configuration was retained.
