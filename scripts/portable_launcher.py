@@ -13,6 +13,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--device", help="auto, cpu, cuda[:index], or xpu[:index]")
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     os.chdir(root)
@@ -21,7 +22,7 @@ def main() -> None:
     dll_path = root / "runtime" / "Lib" / "site-packages" / "torch" / "lib"
     torch_dlls = os.add_dll_directory(str(dll_path))
     os.environ.update({
-        "HOST": "127.0.0.1", "DEVICE": "cpu",
+        "HOST": "127.0.0.1",
         "YOLO_CONFIG_DIR": str(root / "data" / "ultralytics"),
         "YOLO_OFFLINE": "true", "YOLO_AUTOINSTALL": "false",
         "YOLO_VERBOSE": "false",
@@ -37,6 +38,8 @@ def main() -> None:
         pass
     from dotenv import load_dotenv
     load_dotenv(private, override=True)
+    if args.device is not None:
+        os.environ["DEVICE"] = args.device
 
     import uvicorn
 
@@ -45,8 +48,12 @@ def main() -> None:
         listener.bind(("127.0.0.1", args.port))
         port = listener.getsockname()[1]
         os.environ["PORT"] = str(port)
+        from app.api.config import get_settings
         from app.api.routes import load_inference_profile
-        print("Loading local models (CPU)...", flush=True)
+        from app.device import device_label
+        settings = get_settings()
+        print(f"ANPR inference device: {device_label(settings.device)}", flush=True)
+        print("Loading local models...", flush=True)
         try:
             load_inference_profile()
         except Exception as exc:

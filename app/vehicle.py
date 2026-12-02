@@ -225,6 +225,7 @@ class VehicleAttributes:
 
 class VehicleAnalyzer:
     def __init__(self, detector: Path, attributes: VehicleAttributes | None, device: str) -> None:
+        from torch import device as torch_device
         from ultralytics import YOLO
 
         if not detector.is_file():
@@ -233,7 +234,7 @@ class VehicleAnalyzer:
         if any(self.detector.names.get(k) != name for k, name in COCO_VEHICLES.items()):
             raise ValueError("vehicle detector must use the COCO class IDs")
         self.attributes = attributes
-        self.device = device
+        self.device = torch_device(device)
 
     def _predict(self, path: Path, *, recovery: bool = False) -> list[Vehicle]:
         detection = self.detector.predict(str(path), classes=list(COCO_VEHICLES),

@@ -20,7 +20,7 @@ directory that contains ``app/``, ``models/`` and ``logs/``).
     CAMERA_ISAPI_TOKEN    secret path token for cameras without custom headers
     MAX_UPLOAD_BYTES      upload cap         (default 10 MiB)
     ALLOWED_MIME_TYPES    comma-separated    (default image/jpeg,image/png)
-    DEVICE                "cuda" / "cpu"     (default cuda if available else cpu)
+    DEVICE                auto / cpu / cuda[:index] / xpu[:index]
     HOST                  bind host          (default 127.0.0.1)
     PORT                  bind port          (default 8000)
 """
@@ -96,13 +96,10 @@ def _env_list(name: str, default: tuple[str, ...]) -> tuple[str, ...]:
 
 
 def default_device() -> str:
-    """Return ``cuda`` when a CUDA device is usable, otherwise ``cpu``."""
-    try:
-        import torch
+    """Resolve the configured inference device."""
+    from app.device import resolve_device
 
-        return "cuda" if torch.cuda.is_available() else "cpu"
-    except Exception:  # torch missing / CUDA probe failed -> graceful CPU fallback
-        return "cpu"
+    return resolve_device(_env("DEVICE", "auto"))
 
 
 def resolve_path(path: str | os.PathLike) -> Path:
@@ -216,7 +213,7 @@ class Settings:
             allowed_mime_types=_env_list(
                 "ALLOWED_MIME_TYPES", DEFAULT_ALLOWED_MIME_TYPES
             ),
-            device=_env("DEVICE", default_device()),
+            device=default_device(),
             inference_api_key=_env("INFERENCE_API_KEY", ""),
             inference_admin_key=_env("INFERENCE_ADMIN_KEY", ""),
             site_admin_key=_env("SITE_ADMIN_KEY", ""),

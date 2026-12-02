@@ -26,17 +26,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True, help="Reviewed Git checkout")
     parser.add_argument("--weights-root", type=Path, required=True)
-    parser.add_argument("--cpu-packages", type=Path, required=True)
+    runtime_wheels = parser.add_mutually_exclusive_group(required=True)
+    runtime_wheels.add_argument("--cpu-packages", type=Path)
+    runtime_wheels.add_argument("--torch-packages", type=Path,
+                                help="isolated Windows x64 staging directory with a matching torch and torchvision runtime")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--version", required=True)
     args = parser.parse_args()
     if sys.platform != "win32" or sys.version_info[:2] != (3, 12) or struct.calcsize("P") != 8:
         parser.error("run using the project's 64-bit Python 3.12 on Windows")
+    torch_packages = args.torch_packages or args.cpu_packages
+    runtime_distributions = {}
     for package in ("torch", "torchvision"):
-        if not (args.cpu_packages / package).is_dir() or not list(
-            args.cpu_packages.glob(f"{package}-*+cpu.dist-info")
-        ):
-            parser.error(f"CPU wheel not found for {package}")
+        pattern = f"{package}-*+cpu.dist-info" if args.cpu_packages else f"{package}-*.dist-info"
+        distributions = list(torch_packages.glob(pattern))
+        if not (torch_packages / package).is_dir() or len(distributions) != 1:
+            parser.error(f"expected one installed {package} wheel in the runtime staging directory")
+        runtime_distributions[package] = distributions[0].name.removesuffix(".dist-info")
     for name in MODELS.values():
         if not (args.weights_root / name).is_file():
             parser.error(f"missing checkpoint: {name}")
@@ -89,7 +95,7 @@ def main():
             shutil.copytree(item, target, ignore=IGNORE)
         else:
             shutil.copy2(item, target)
-    shutil.copytree(args.cpu_packages, packages, dirs_exist_ok=True, ignore=IGNORE)
+    shutil.copytree(torch_packages, packages, dirs_exist_ok=True, ignore=IGNORE)
     (runtime / "python312._pth").write_text(".\nDLLs\nLib\nLib/site-packages\n..\n", encoding="ascii")
 
     hashes = {}
@@ -101,12 +107,13 @@ def main():
             hashes[name] = hashlib.file_digest(file, "sha256").hexdigest()
     (out / ".env").write_text(
         "".join(f"{key}={value}\n" for key, value in MODELS.items())
-        + "HOST=127.0.0.1\nDEVICE=cpu\nOCR_LAYOUT_MODE=rectify_unfold_rows_v4\n"
+        + "HOST=127.0.0.1\nDEVICE=auto\nOCR_LAYOUT_MODE=rectify_unfold_rows_v4\n"
         + "CAMERA_MERGE_FALLBACK_FRAGMENTS=true\nCAMERA_AUTO_CONNECT_LOCAL=true\n",
         encoding="ascii",
     )
     (out / "VERSION.json").write_text(
-        json.dumps({"version": args.version, "source": revision, "checkpoint_sha256": hashes}, indent=2),
+        json.dumps({"version": args.version, "source": revision,
+                    "runtime_distributions": runtime_distributions, "checkpoint_sha256": hashes}, indent=2),
         encoding="utf-8",
     )
     launcher = args.source / "scripts/portable_launcher.py"

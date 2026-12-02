@@ -6,6 +6,7 @@ import os
 import uvicorn
 
 from app.api.config import Settings
+from app.device import device_label
 
 
 def main() -> None:
@@ -20,6 +21,7 @@ def main() -> None:
     if args.port is not None:
         os.environ["PORT"] = str(args.port)
     settings = Settings.from_env()
+    print(f"ANPR inference device: {device_label(settings.device)}", flush=True)
     if args.require_models:
         from fastapi import HTTPException
         from app.api.routes import load_inference_profile
