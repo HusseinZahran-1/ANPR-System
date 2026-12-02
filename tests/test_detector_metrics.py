@@ -47,6 +47,35 @@ def test_preflight_does_not_decode_protected_or_development_pixels(tmp_path):
     assert len(rows)==1 and rows[0]["normalized_boxes"]==[[.3,.4,.7,.6]]
 
 
+def test_trusted_inventory_blocks_aliases_without_reading_protected_files(tmp_path, monkeypatch):
+    import hashlib
+    from pathlib import Path
+
+    root, images, _, protected = fixture(tmp_path)
+    sealed = protected / "sealed.png"
+    data = sealed.read_bytes()
+    baseline = tmp_path / "digests.csv"
+    baseline.write_text("filename,sha256\nsealed.png," + hashlib.sha256(data).hexdigest() + "\n")
+    read_bytes = Path.read_bytes
+
+    def exclude_sealed(path):
+        if path.resolve() == sealed.resolve() or path.name == sealed.name:
+            pytest.fail("a protected file was opened")
+        return read_bytes(path)
+
+    monkeypatch.setattr(Path, "read_bytes", exclude_sealed)
+    assert len(preflight(root, "val", protected, baseline)) == 1
+    (images / "source.png").write_bytes(data)
+    with pytest.raises(ValueError, match="protected image rejected before decoding"):
+        preflight(root, "val", protected, baseline)
+    (images / "source.png").rename(images / "sealed.png")
+    with pytest.raises(ValueError, match="protected image rejected before opening"):
+        preflight(root, "val", protected, baseline)
+    baseline.write_text("filename,sha256\n")
+    with pytest.raises(ValueError, match="missing image digests"):
+        preflight(root, "val", protected, baseline)
+
+
 @pytest.mark.parametrize("same_name",[False,True])
 def test_protected_names_or_bytes_are_rejected_before_decoder(tmp_path,same_name):
     root,images,labels,protected=fixture(tmp_path)

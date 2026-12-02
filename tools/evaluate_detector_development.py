@@ -7,9 +7,11 @@ and predictions and must stay outside version control.
 """
 from __future__ import annotations
 import argparse
+import csv
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 from tools.detector_metrics import match_plate_boxes
 
@@ -31,21 +33,49 @@ def read_labels(path):
     return rows
 
 
-def preflight(data_dir,split,protected_images):
+def protected_inventory(folder, baseline):
+    if not folder.is_dir():
+        raise ValueError("protected image inventory must exist")
+    members = [p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in SUFFIXES]
+    names = {p.name for p in members}
+    if not names:
+        raise ValueError("empty protected image inventory")
+    if baseline is None:
+        return names, {hashlib.sha256(p.read_bytes()).hexdigest() for p in members}
+
+    digests = {}
+    with Path(baseline).open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if not {"filename", "sha256"}.issubset(reader.fieldnames or []):
+            raise ValueError("protected baseline requires filename and sha256 columns")
+        for row in reader:
+            name = row["filename"]
+            if name not in names:
+                continue
+            digest = (row["sha256"] or "").strip().lower()
+            if name in digests or not re.fullmatch("[0-9a-f]{64}", digest):
+                raise ValueError("duplicate or malformed protected baseline entry")
+            digests[name] = digest
+    if names != digests.keys():
+        raise ValueError("protected baseline is missing image digests")
+    return names, set(digests.values())
+
+
+def preflight(data_dir,split,protected_images,protected_baseline=None):
     if split not in ("train","val"):raise ValueError("only explicit development train/val splits are allowed")
     root=Path(data_dir).resolve();protected=Path(protected_images).resolve()
-    if not protected.is_dir():raise ValueError("protected image inventory must exist")
-    sealed=[p for p in protected.iterdir() if p.is_file() and p.suffix.lower() in SUFFIXES]
-    if not sealed:raise ValueError("empty protected image inventory")
-    protected_names={p.name for p in sealed};protected_hashes={hashlib.sha256(p.read_bytes()).hexdigest() for p in sealed}
+    protected_names, protected_hashes = protected_inventory(protected, protected_baseline)
     folder=root/split/"images"
     if not folder.is_dir():raise ValueError("development image directory missing")
     rows=[]
     for image in sorted(folder.iterdir()):
         if not image.is_file() or image.suffix.lower() not in SUFFIXES:continue
-        if not image.resolve().is_relative_to(root):raise ValueError("source escapes data directory")
+        resolved = image.resolve()
+        if image.name in protected_names or resolved.is_relative_to(protected):
+            raise ValueError("protected image rejected before opening")
+        if not resolved.is_relative_to(root):raise ValueError("source escapes data directory")
         digest=hashlib.sha256(image.read_bytes()).hexdigest()
-        if image.name in protected_names or digest in protected_hashes:raise ValueError("protected image rejected before decoding")
+        if digest in protected_hashes:raise ValueError("protected image rejected before decoding")
         label=root/split/"labels"/(image.stem+".txt")
         if not label.is_file() or not label.resolve().is_relative_to(root):raise ValueError("missing or unsafe annotation; backgrounds require an explicit empty label")
         rows.append({"image":image,"label":label,"sha256":digest,"label_sha256":hashlib.sha256(label.read_bytes()).hexdigest(),"normalized_boxes":read_labels(label)})
@@ -58,6 +88,8 @@ def main():
     parser.add_argument("--data-dir",type=Path,required=True)
     parser.add_argument("--split",choices=("train","val"),default="val")
     parser.add_argument("--protected-images",type=Path,required=True)
+    parser.add_argument("--protected-baseline",type=Path,
+                        help="trusted filename,sha256 CSV covering the protected directory; skips reading protected image bytes")
     parser.add_argument("--weights",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--device",default="cpu")
@@ -67,7 +99,7 @@ def main():
     if args.imgsz<32 or args.imgsz%32:raise ValueError("image size must be a positive multiple of 32")
     if not math.isfinite(args.confidence) or not 0<args.confidence<=1:raise ValueError("invalid confidence threshold")
     if args.output.exists():raise FileExistsError(args.output)
-    samples=preflight(args.data_dir,args.split,args.protected_images)
+    samples=preflight(args.data_dir,args.split,args.protected_images,args.protected_baseline)
     if not args.weights.is_file():raise FileNotFoundError(args.weights)
     weights_sha256=hashlib.sha256(args.weights.read_bytes()).hexdigest()
     from ultralytics import YOLO
@@ -92,7 +124,7 @@ def main():
     summary["recall"]=summary["tp"]/(summary["tp"]+summary["fn"]) if summary["tp"]+summary["fn"] else None
     if hashlib.sha256(args.weights.read_bytes()).hexdigest()!=weights_sha256:raise ValueError("checkpoint changed during evaluation")
     args.output.parent.mkdir(parents=True,exist_ok=True)
-    args.output.write_text(json.dumps({"summary":summary,"rows":rows,"split":args.split,"weights_sha256":weights_sha256,"settings":{"imgsz":args.imgsz,"conf":args.confidence,"nms_iou":.5,"matching_iou":.5,"max_det":300,"application_plate_cap_applied":False},"protected_pixels_decoded":False,"limitation":"Reused development data, not independent field accuracy; train reports are fit diagnostics. Positive-only cohorts cannot estimate background false-positive rate. YOLO NMS and its maximum remain active."},indent=2),encoding="utf-8")
+    args.output.write_text(json.dumps({"summary":summary,"rows":rows,"split":args.split,"weights_sha256":weights_sha256,"settings":{"imgsz":args.imgsz,"conf":args.confidence,"nms_iou":.5,"matching_iou":.5,"max_det":300,"application_plate_cap_applied":False},"protected_pixels_decoded":False,"protected_digest_source":"trusted_baseline_csv" if args.protected_baseline is not None else "protected_file_bytes","limitation":"Reused development data, not independent field accuracy; train reports are fit diagnostics. Positive-only cohorts cannot estimate background false-positive rate. YOLO NMS and its maximum remain active."},indent=2),encoding="utf-8")
     print(json.dumps(summary),flush=True)
 
 if __name__=="__main__":main()

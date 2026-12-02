@@ -74,12 +74,19 @@ python -m tools.evaluate_detector_development `
   --data-dir data/local/development `
   --split val `
   --protected-images data/local/sealed-test/images `
+  --protected-baseline data/local/raw-sha256.csv `
   --weights models/local/detector.pt `
   --output logs/local/detector-validation.json `
   --device cpu
 ```
 
-Protected images are hashed, never decoded. The full source/annotation preflight
+Pass the trusted `filename,sha256` inventory from before the test split was
+sealed. With `--protected-baseline`, only protected filenames are listed and
+the digests come from the CSV. The tool rejects a missing, malformed, or
+duplicate digest for any protected filename. Omitting this option uses the
+legacy mode, which reads protected files to compute their hashes.
+
+The full source/annotation preflight
 finishes before loading the detector or decoding development images. Missing
 background annotations, invalid boxes, multi-class checkpoints and empty
 protection inventories are refused. An empty label file explicitly declares a
