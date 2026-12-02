@@ -83,6 +83,13 @@ def test_detect_uses_phase6_settings_and_path(fake_ultralytics):
     assert call["device"] == "cpu"
 
 
+def test_detect_preserves_configured_accelerator_index(fake_ultralytics):
+    for device in ("cuda:1", "xpu:2"):
+        det = PlateDetector(fake_ultralytics, device=device)
+        det.detect("scene.jpg")
+        assert _FakeYOLO.last_instance.calls[-1]["device"] == device
+
+
 def test_detect_empty_boxes_returns_empty_list(fake_ultralytics):
     det = PlateDetector(fake_ultralytics, device="cpu")
     _FakeYOLO.last_instance._result = _FakeResult(_FakeBoxes([], []))

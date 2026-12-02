@@ -49,6 +49,8 @@ def test_oblique_long_plate_rectification_preserves_reading_order():
     result = rectify_oblique_single_row(im)
     assert result is not None and result.width / result.height > 3
     arr = np.asarray(result)
+    candidate = prepare_layout(im, 'rectify_unfold_compact_v6')
+    assert np.array_equal(np.asarray(candidate), arr)
     left, right = arr[:, :arr.shape[1]//2], arr[:, arr.shape[1]//2:]
     assert (left[..., 0].astype(int) - left[..., 2]).sum() > 0
     assert (right[..., 2].astype(int) - right[..., 0]).sum() > 0
@@ -71,3 +73,21 @@ def test_blank_crop_geometry_falls_back_without_failure():
     assert rectify_oblique_single_row(im) is None
     assert np.array_equal(np.asarray(prepare_layout(im, 'rectify_unfold_v2')),
                           np.asarray(prepare_layout(im, 'unfold_v1')))
+
+
+def test_compact_layout_uses_42_percent_cut_after_rectification_abstains():
+    from app.ocr.row_layout import unfold_at_cut
+
+    source = Image.new('RGB', (120, 100), 'black')
+    expected, _ = unfold_at_cut(source, 42)
+    result = prepare_layout(source, 'rectify_unfold_compact_v6')
+    assert np.array_equal(np.asarray(result), np.asarray(expected))
+    assert result.size != prepare_layout(source, 'rectify_unfold_rows_v4').size
+
+
+@pytest.mark.parametrize('size', [(40, 29), (180, 100), (200, 60)])
+def test_compact_layout_preserves_active_preprocessing_outside_scope(size):
+    source = Image.new('RGB', size, 'black')
+    active = prepare_layout(source, 'rectify_unfold_rows_v4')
+    candidate = prepare_layout(source, 'rectify_unfold_compact_v6')
+    assert np.array_equal(np.asarray(candidate), np.asarray(active))

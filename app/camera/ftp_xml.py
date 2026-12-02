@@ -36,7 +36,7 @@ def camera_export_xml(capture_id: str, filename: str | None, result: dict,
     )))
     fields(ET.SubElement(root, "illegalInfo"), illegalCode=None, illegalName=None,
            illegalDescription=None)
-    kind = vehicle.get("detection_class", "")
+    kind = "" if vehicle.get("type_ambiguous") else vehicle.get("detection_class", "")
     fields(root, vehicleType="twoWheelVehicle" if kind == "motorcycle" else kind or None,
            featurePicFileName=None, detectDir=None, vehiclePosition=None,
            relaLaneDirectionType=None, detectType=None, barrierGateCtrlType=None,

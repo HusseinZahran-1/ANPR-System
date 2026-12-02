@@ -1,10 +1,36 @@
 # Vehicle evidence
 
-The gate profile selects at most one vehicle and returns its broad detector
-type, estimated paint color and estimated make. With a plate detection it
-requires a unique match to the first plate. With no plate detection it uses
-the largest visible detection. Paint and make remain nullable when the crop
-is small, obscured or ambiguous.
+The gate profile selects at most one vehicle and returns its broad type.
+With a plate detection it requires a unique vehicle covering at least 85%
+of the first plate box. Almost coincident same-body predictions are grouped
+first at IoU 0.90, even when car, truck and bus labels disagree. Motorcycles
+are grouped only with other motorcycles. If the labels disagree, the result
+has `type_ambiguous: true` and `vehicle_type: "Unknown"`. The strongest
+original class remains available as detector evidence.
+
+If the first pass finds no vehicle covering the plate, the detector tries a
+single pass at image size 1280 and threshold 0.15. This pass uses the same
+association rule. It is reported as `detection_pass: "recovery"`. Distinct
+vehicles that already compete for the plate keep the association unresolved.
+Without a plate detection, the largest visible detection is still selected.
+The operator views explain type uncertainty and recovery. Color and make
+are excluded from the serialized vehicle response.
+
+## December 2 replay
+
+Of 98 recorded unassociated results, 12 were sampled for diagnostic replay.
+The new association linked all 12, compared with zero using the original
+matching rule. Eleven returned an uncertain class. In the separate 24-view
+development control sample, 19 of 22 plate-positive scenes linked before the
+change and 22 of 22 linked after it, with three uncertain classes. These
+counts describe association coverage. They do not establish vehicle type
+accuracy or performance on other cameras.
+
+For OCR, a fixed 42% unfold cut recovered the missed digit on one selected
+small two-row motorcycle plate. Three older short-crop controls retained
+their correct text. Wider cuts produced incorrect text at higher confidence
+in that same example. The row-cut experiment needs a larger independent
+motorcycle cohort and is not enabled in inference.
 
 ## Models
 
@@ -43,9 +69,8 @@ Paths resolve relative to the project root. Restart after changing model paths.
 `vehicle_status` is `ready`, `detection_only`, `unavailable`, `disabled`,
 or `unassociated` for a plate with no unique vehicle match. Each entry
 includes the box, detector class and score, `vehicle_type` (Car, Motorcycle,
-Bus or Truck), nullable `color` and `make`, the source of populated attributes,
-and zero-based `plate_indices`. The XML and new filenames use the same broad
-type. Older live entries are displayed with their broad type.
+Bus, Truck or Unknown), `type_ambiguous`, `detection_pass`, and zero-based
+`plate_indices`. New exports do not assert a vehicle type when it is uncertain.
 
 The prior matched development replay improved vehicle-to-plate links from
 3/6 to 6/6, correct color from 2/4 to 4/4 and correct make from 2/5 to 4/5.

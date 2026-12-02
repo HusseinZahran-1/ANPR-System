@@ -125,8 +125,8 @@ def load_models(detector_path=DETECTOR_DEFAULT, ocr_path=OCR_DEFAULT,
     if not ocr_p.is_file():
         raise FileNotFoundError(f"OCR weights not found: {ocr_p}")
 
-    dev = torch.device(device) if device else torch.device(
-        "cuda:0" if torch.cuda.is_available() else "cpu")
+    from app.device import resolve_device
+    dev = torch.device(device or resolve_device())
 
     detector = PlateDetector(det_path, device=dev, imgsz=imgsz, conf=det_conf,
                              iou=nms_iou)

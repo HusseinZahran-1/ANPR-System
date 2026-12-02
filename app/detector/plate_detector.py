@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from app.device import resolve_device
 
 # Phase 6 pre-registered settings.
 DEFAULT_IMGSZ = 960
@@ -49,22 +50,17 @@ class PlateDetector:
             raise FileNotFoundError(f"detector weights not found: {path}")
 
         self.weights = str(path)
-        self.device = torch.device(device) if device else torch.device(
-            "cuda:0" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device(device or resolve_device())
         self.imgsz = int(imgsz)
         self.conf = float(conf)
         self.iou = float(iou)
         self.model = YOLO(str(path))
 
-    def _device_arg(self):
-        """Ultralytics accepts an int GPU index or the string ``"cpu"``."""
-        return 0 if self.device.type == "cuda" else "cpu"
-
     def detect(self, image_path) -> list[dict]:
         """Run detection on an image path; return boxes sorted by confidence."""
         res = self.model.predict(
             source=str(image_path), imgsz=self.imgsz, conf=self.conf,
-            iou=self.iou, verbose=False, device=self._device_arg())[0]
+            iou=self.iou, verbose=False, device=str(self.device))[0]
         dets: list[dict] = []
         if res.boxes is None or len(res.boxes) == 0:
             return dets

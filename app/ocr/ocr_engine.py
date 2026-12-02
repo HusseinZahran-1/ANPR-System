@@ -169,8 +169,8 @@ def load_crnn_checkpoint(path, device=None) -> dict:
     ``alphabet``, ``height``, ``wmax``, ``num_class``, ``input_channel``,
     ``ckpt`` (the raw checkpoint) and ``device`` (a ``torch.device``).
     """
-    dev = torch.device(device) if device else torch.device(
-        "cuda:0" if torch.cuda.is_available() else "cpu")
+    from app.device import resolve_device
+    dev = torch.device(device or resolve_device())
     ckpt = torch.load(str(Path(path)), map_location="cpu", weights_only=False)
     model = build_from_checkpoint(ckpt)
     model.to(dev).eval()

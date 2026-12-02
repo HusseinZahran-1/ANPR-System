@@ -92,6 +92,56 @@ def test_plate_without_a_vehicle_match_does_not_use_the_background():
     assert status == "unassociated"
 
 
+def test_same_body_class_duplicates_link_but_keep_type_uncertain():
+    from app.vehicle import collapse_vehicle_duplicates
+
+    car = Vehicle(box=(100, 100, 300, 300), detection_class="car",
+                  det_conf=.75, vehicle_type="Car")
+    truck = Vehicle(box=(101, 102, 303, 301), detection_class="truck",
+                    det_conf=.80, vehicle_type="Truck")
+    others = collapse_vehicle_duplicates([car, truck])
+    _assign_plates(others, [{"box": (220, 250, 255, 265)}])
+    assert len(others) == 1
+    assert others[0].plate_indices == [0]
+    assert others[0].type_ambiguous is True
+    assert others[0].vehicle_type == "Unknown"
+    assert Vehicle.model_validate(others[0].model_dump()).vehicle_type == "Unknown"
+
+
+def test_vehicle_retry_requires_no_covering_vehicle_and_recovers_unique_match():
+    from app.vehicle import VehicleAnalyzer
+
+    analyzer = VehicleAnalyzer.__new__(VehicleAnalyzer)
+    analyzer.attributes = None
+    calls = []
+    first = Vehicle(box=(0, 0, 90, 90), detection_class="car",
+                    det_conf=.8, vehicle_type="Car")
+    plate = {"box": (190, 200, 220, 210)}
+    match = Vehicle(box=(140, 120, 300, 280), detection_class="car",
+                    det_conf=.2, vehicle_type="Car", detection_pass="recovery")
+
+    def predict(path, *, recovery=False):
+        calls.append(recovery)
+        return [match] if recovery else [first]
+
+    analyzer._predict = predict
+    vehicles, status = analyzer.run(Path("unused.jpg"), [plate])
+    assert calls == [False, True]
+    assert status == "detection_only"
+    assert vehicles[0].detection_pass == "recovery"
+    assert vehicles[0].plate_indices == [0]
+    # Different covering bodies keep the association unresolved.
+    def ambiguous(path, *, recovery=False):
+        assert not recovery
+        return [match.model_copy(update={"plate_indices": []}), Vehicle(
+            box=(175, 190, 400, 400), detection_class="truck",
+            det_conf=.8, vehicle_type="Truck",
+        )]
+
+    analyzer._predict = ambiguous
+    assert analyzer.run(Path("unused.jpg"), [plate]) == ([], "unassociated")
+
+
 def test_supervised_color_requires_two_consistent_views():
     import numpy as np
     from app.vehicle_attributes import COLORS, _supported_color

@@ -2,8 +2,10 @@
 
 Run the service with Python 3.12 and the supplied detector and OCR checkpoints.
 Set the model paths in the service's private environment. Relative paths resolve
-from the repository root. Use `DEVICE=cpu` with CPU PyTorch or `DEVICE=cuda`
-with a wheel compatible with the NVIDIA GPU and driver. The manual launcher
+from the repository root. `DEVICE=auto` tries usable CUDA-compatible or XPU
+devices before choosing CPU. Choose a specific visible device with
+`DEVICE=cuda:1`, `DEVICE=xpu:0`, or `DEVICE=cpu`. Use a PyTorch build
+compatible with the GPU, operating system and driver. The manual launcher
 supports `--require-models` to load the gate profile before opening its listener.
 
 ```powershell

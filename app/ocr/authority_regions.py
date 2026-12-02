@@ -25,7 +25,14 @@ def load_prefix_reader(model_path: str, device: str):
         import easyocr
     except ImportError as exc:
         raise AuthorityReaderUnavailable('optional authority OCR dependency is not installed') from exc
-    reader=easyocr.Reader(['en'],gpu=device if device.startswith('cuda') else False,
+    # EasyOCR wraps its GPU reader in DataParallel rooted at cuda:0.
+    # Keep it on CPU when inference is explicitly routed to another accelerator.
+    if device in ('cuda', 'cuda:0'):
+        import torch
+        gpu = device if torch.cuda.device_count() == 1 else False
+    else:
+        gpu = False
+    reader=easyocr.Reader(['en'],gpu=gpu,
                           detector=False,download_enabled=False,quantize=False,
                           model_storage_directory=str(path.parent),verbose=False)
     def predict(image):
