@@ -1,8 +1,9 @@
 # Image and XML exports
 
 The image demo and completed camera captures save the original JPEG/PNG
-and an XML summary automatically. Set `ANPR_EXPORT_DIR` to change the
-project-relative default `data/processed/anpr_exports`.
+and an XML summary automatically. Use `/settings` to choose the folder for new
+exports. Leave the folder blank to use `ANPR_EXPORT_DIR` or the project default
+`data/processed/anpr_exports`. Existing files stay in their original folders.
 
 ```text
 data/processed/anpr_exports/
@@ -57,8 +58,8 @@ generated picture filenames with the receiving system before deployment.
 
 POST /v1/predict accepts multipart export_mode=image, xml, or both. The old
 save_xml=true still requests both. Without either option v1 does not export.
-The operator can also update export_prefix, export_mode, and export_xml_format
-via PUT /ops/camera-settings with `X-Site-Admin-Key`, or with
+The operator can update `export_folder`, `export_name_template`, `export_prefix`,
+`export_mode`, and `export_xml_format` via `PUT /ops/export-settings` with `X-Site-Admin-Key`, or with
 `X-ANPR-Local-Settings: 1` over a direct loopback connection.
 
 Set `export_name_template` in Settings to change the entire basename. For
@@ -69,7 +70,24 @@ Available tokens are `{prefix}`, `{timestamp}`, `{plate}`,
 also accepts a literal name and strips a trailing JPEG, PNG or XML extension.
 File extensions come from the selected
 output mode. Names that collide still receive a capture ID suffix.
-The authenticated `POST /ops/camera-settings/preview-export` returns a
+The authenticated `POST /ops/export-settings/preview` returns a
 synthetic example independent of the current settings.
 
 Exports follow the configured output mode without waiting for a manual review.
+
+## Pull files into a consumer folder
+
+Choose an export folder writable by the ANPR service. A consumer on the same PC
+can read it directly. For a consumer on another PC, use a Windows share that
+the consumer can read. The share can point to the export folder on the ANPR PC,
+or ANPR can export to a share already writable by its service account.
+
+Run the copy on the consumer PC with its own destination path. For example:
+
+```powershell
+robocopy '\\ANPR-PC\Exports' 'D:\Company\ANPR' *.jpg *.png *.xml /S /XO /R:2 /W:2
+```
+
+The dated subfolders and matching image/XML names are preserved. The consumer
+can watch for the XML file when processing image-and-XML exports because ANPR
+publishes the referenced images before the XML.

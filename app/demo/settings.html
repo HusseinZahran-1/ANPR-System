@@ -10,7 +10,6 @@
     legend { padding: 0 7px; font-weight: 700; }
     .toggle-row { display: flex; align-items: center; gap: 10px; }
     .toggle-row input { width: auto; margin: 0; }
-    .settings-output { display: block; overflow-wrap: anywhere; padding: 8px 0; }
     .compact-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     @media (max-width: 540px) { .compact-fields { grid-template-columns: 1fr; } }
   </style>
@@ -20,7 +19,7 @@
 <main class="portal">
   <nav class="portal-nav" aria-label="Main navigation">
     <strong><a href="/">JORDAN ANPR</a></strong><a href="/demo">Image analysis</a>
-    <a href="/live">Live camera</a><a href="/api">API console</a>
+    <a href="/live">Live camera</a><a href="/api">API console</a><a href="/settings">Export settings</a>
   </nav>
   <header class="portal-header"><h1>Camera settings</h1></header>
   <div class="panel-grid">
@@ -66,16 +65,6 @@
         <p class="muted">An alias creates <code>/camera/bridge/&lt;alias&gt;</code>. The stable upload path remains available.</p>
         <label>New camera API key (optional)<input id="new-camera-key" type="password" autocomplete="new-password" minlength="16" maxlength="128" pattern="[A-Za-z0-9_\-]{16,128}"></label>
         <p class="muted">Use at least 16 letters, numbers, underscores or hyphens. Save a new key only when ready to update camera clients.</p>
-        </fieldset>
-        <fieldset>
-        <legend>Export files</legend>
-        <label>Export filename prefix<input id="export-prefix" maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="JO_MVTC_BAYADER"></label>
-        <label>Filename template for new captures<input id="export-template" maxlength="200" placeholder="{prefix}_{timestamp}_{plate}" aria-describedby="name-tokens"></label>
-        <button type="button" id="use-camera-format">Use camera XML and filename pattern</button>
-        <p class="muted" id="name-tokens">Enter a name or insert <code>{prefix}</code>, <code>{timestamp}</code>, <code>{plate}</code>, <code>{vehicle_type}</code>, <code>{camera_id}</code> or <code>{capture_id}</code>. The image and XML share the name. A capture ID is added if the name already exists.</p>
-        <label>Export files<select id="export-mode"><option value="both">Image and XML</option><option value="image">Image only</option><option value="xml">XML only</option></select></label>
-        <label>XML format<select id="export-format"><option value="native">ANPR</option><option value="camera">Camera FTP</option></select></label>
-        <output class="settings-output" id="export-preview" aria-live="polite"></output>
         </fieldset>
         <button type="submit" id="save-button">Save settings</button>
         <p id="save-status" role="status" aria-live="polite"></p>

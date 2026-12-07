@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.keys import router as keys_router
 from app.api.routes import router
 from app.camera.routes import router as camera_router
-from app.camera.settings import router as camera_settings_router
+from app.camera.settings import export_router, router as camera_settings_router
 from app.camera.isapi2 import router as isapi2_router
 from app.camera.archive import recent_captures
 from app.camera.events import events
@@ -35,6 +35,7 @@ app.include_router(router)
 app.include_router(keys_router)
 app.include_router(camera_router)
 app.include_router(camera_settings_router)
+app.include_router(export_router)
 app.include_router(isapi2_router)
 app.mount("/assets", StaticFiles(directory=Path(__file__).parent / "demo" / "assets"), name="assets")
 
@@ -47,6 +48,13 @@ def home() -> FileResponse:
 
 @app.get("/settings", include_in_schema=False)
 def settings_page() -> FileResponse:
+    return FileResponse(Path(__file__).parent / "demo" / "export_settings.html",
+                        media_type="text/html; charset=utf-8",
+                        headers={"Cache-Control": "no-store"})
+
+
+@app.get("/camera-settings", include_in_schema=False)
+def camera_settings_page() -> FileResponse:
     return FileResponse(Path(__file__).parent / "demo" / "settings.html",
                         media_type="text/html; charset=utf-8",
                         headers={"Cache-Control": "no-store"})

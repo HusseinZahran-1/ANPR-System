@@ -19,44 +19,6 @@ async function request(options = {}, path = '') {
 }
 
 let activeIsapi;
-let previewTimer;
-let previewRequest;
-function exportFields() {
-  return {
-    export_prefix: el('export-prefix').value.trim(),
-    export_name_template: el('export-template').value.trim(),
-    export_mode: el('export-mode').value,
-    export_xml_format: el('export-format').value,
-  };
-}
-
-function queuePreview() {
-  clearTimeout(previewTimer);
-  previewRequest?.abort();
-  previewTimer = setTimeout(async () => {
-    previewRequest = new AbortController();
-    try {
-      const preview = await request({
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(exportFields()), signal: previewRequest.signal,
-      }, '/preview-export');
-      el('export-preview').textContent = [preview.image_filename, preview.xml_filename].filter(Boolean).join(' · ');
-    } catch (error) {
-      if (error.name !== 'AbortError') el('export-preview').textContent = error.message;
-    }
-  }, 200);
-}
-
-for (const id of ['export-prefix', 'export-template', 'export-mode', 'export-format']) {
-  el(id).addEventListener('input', queuePreview);
-}
-
-el('use-camera-format').addEventListener('click', () => {
-  el('export-format').value = 'camera';
-  el('export-template').value = '{prefix}_{timestamp}_{plate}';
-  queuePreview();
-});
-
 el('copy-isapi').addEventListener('click', async () => {
   const {version, host_ip, host_port, host_url, heartbeat_interval_s,
     uploaded_picture_type, authentication_mode} = activeIsapi;
@@ -90,15 +52,10 @@ function show(settings) {
   el('isapi-host-url').value = activeIsapi.host_url || '';
   el('isapi-host-url').placeholder = activeIsapi.host_url ? '' : 'Set CAMERA_ISAPI_TOKEN on the service';
   el('copy-isapi').disabled = !activeIsapi.enabled || !activeIsapi.host_url;
-  el('export-prefix').value = values.export_prefix;
-  el('export-template').value = values.export_name_template;
-  el('export-mode').value = values.export_mode;
-  el('export-format').value = values.export_xml_format;
   el('new-camera-key').value = '';
   el('bridge-url').textContent = settings.effective.bridge_url ?? settings.effective.bridge_path;
   el('editable').hidden = false;
   el('destination').hidden = false;
-  queuePreview();
 }
 
 async function loadSettings() {
@@ -144,7 +101,6 @@ el('save-settings').addEventListener('submit', async event => {
         isapi_alias: el('isapi-alias').value.trim().replace(/^\//, ''),
         isapi_heartbeat_s: Number(el('heartbeat').value),
         isapi_picture_type: el('picture-type').value,
-        ...exportFields(),
         camera_key: cameraKey || null,
       }),
     }));

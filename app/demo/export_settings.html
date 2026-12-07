@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jordan ANPR | Export settings</title>
+  <link rel="stylesheet" href="/assets/workspace.css">
+  <style>
+    .export-panel { max-width: 760px; }
+    .export-panel fieldset { min-width: 0; display: grid; gap: 12px; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+    .export-panel legend { padding: 0 6px; font-weight: 700; }
+    .export-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .export-panel #save-status { margin: 0; }
+  </style>
+  <script src="/assets/export_settings.js" defer></script>
+</head>
+<body>
+<main class="portal">
+  <nav class="portal-nav" aria-label="Main navigation">
+    <strong><a href="/">JORDAN ANPR</a></strong><a href="/demo">Image analysis</a><a href="/api">API console</a>
+  </nav>
+  <header class="portal-header"><h1>Export settings</h1></header>
+  <section class="panel export-panel" aria-label="Export configuration">
+    <form id="unlock" hidden>
+      <label>Site administrator key<input id="admin-key" type="password" autocomplete="off" required></label>
+      <button type="submit">Unlock settings</button>
+    </form>
+    <form id="export-form">
+      <fieldset id="destination-fields" disabled>
+        <legend>Export folder</legend>
+        <label>Folder on the ANPR computer or a network share
+          <input id="export-folder" maxlength="2048" placeholder="D:\ANPR\Exports or \\server\ANPR\Exports" aria-describedby="folder-help">
+        </label>
+        <p class="muted" id="folder-help">ANPR saves new files in date folders here. Pull from this folder into your own destination. Leave blank to use the default.</p>
+        <label>Active folder<input id="active-folder" readonly></label>
+        <button id="copy-folder" type="button">Copy active folder</button>
+      </fieldset>
+      <fieldset id="file-fields" disabled>
+        <legend>Files</legend>
+        <label>Export files<select id="export-mode"><option value="both">Image and XML</option><option value="image">Image only</option><option value="xml">XML only</option></select></label>
+        <label>XML format<select id="export-format"><option value="camera">Camera FTP</option><option value="native">ANPR</option></select></label>
+        <label>Filename prefix<input id="export-prefix" maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="JO_MVTC_BAYADER"></label>
+        <label>Filename template<input id="export-template" maxlength="200" placeholder="{prefix}_{timestamp}_{plate}" aria-describedby="name-tokens"></label>
+        <p class="muted" id="name-tokens">Enter a fixed name or use <code>{prefix}</code>, <code>{timestamp}</code>, <code>{plate}</code>, <code>{vehicle_type}</code>, <code>{camera_id}</code> or <code>{capture_id}</code>.</p>
+        <button type="button" id="use-ftp-template">Use reference XML and filename pattern</button>
+        <output id="export-preview" aria-live="polite"></output>
+      </fieldset>
+      <div class="export-row">
+        <button type="submit" id="save-button" disabled>Save settings</button>
+        <button type="button" id="retry-button" hidden>Retry</button>
+        <p id="save-status" role="status">Loading export settings…</p>
+      </div>
+      <noscript>Enable JavaScript to load and save export settings.</noscript>
+    </form>
+  </section>
+</main>
+</body>
+</html>

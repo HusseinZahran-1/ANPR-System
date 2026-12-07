@@ -12,6 +12,34 @@ from app.main import app
 from app.validator.plate_parts import split_plate_text, suggest_visual_parts
 
 
+def test_export_settings_route_writes_to_selected_folder_without_changing_camera(monkeypatch, tmp_path):
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    monkeypatch.setenv("ANPR_EXPORT_DIR", str(tmp_path / "default"))
+    monkeypatch.setattr(settings, "get_settings", lambda: Settings(camera_isapi_token="camera-fixture"))
+    client = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000))
+    headers = {"X-ANPR-Local-Settings": "1"}
+    endpoint = "/ops/export-settings"
+    camera = "/ops/camera-settings"
+    assert "Export settings" in client.get("/settings").text
+    assert "Camera settings" in client.get("/camera-settings").text
+    assert client.put(camera, headers=headers, json={"isapi_alias": "gate"}).status_code == 200
+    original = client.get(camera, headers=headers).json()["isapi2"]
+    assert client.put(endpoint, headers=headers, json={"export_folder": "relative"}).status_code == 422
+    destination = tmp_path / "consumer source"
+    saved = client.put(endpoint, headers=headers, json={
+        "export_folder": str(destination), "export_name_template": "demo_{plate}", "export_xml_format": "camera",
+    })
+    assert saved.status_code == 200
+    assert saved.json()["effective_folder"] == str(destination)
+    assert client.get(camera, headers=headers).json()["isapi2"] == original
+    result = save_export(b"demo image", ".jpg", {"ocr_results": [{"text": "1234567"}]}, source="camera")
+    day = destination / result["folder"]
+    assert (day / "demo_1234567.jpg").read_bytes() == b"demo image"
+    assert ET.parse(day / "demo_1234567.xml").getroot().tag == "FTP"
+    reset = client.put(endpoint, headers=headers, json={"export_folder": ""})
+    assert reset.json()["effective_folder"] == str(tmp_path / "default")
+
+
 def test_settings_open_and_save_without_a_key_on_direct_loopback(monkeypatch, tmp_path):
     config = Settings(site_admin_key="admin-fixture")
     monkeypatch.setattr(settings, "get_settings", lambda: config)
