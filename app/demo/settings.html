@@ -26,11 +26,11 @@
   <div class="panel-grid">
     <section class="panel">
       <h2>Operator access</h2>
-      <form id="unlock">
+      <form id="unlock" hidden>
         <label>Site administrator key<input id="admin-key" type="password" autocomplete="off" required></label>
         <button type="submit">Load camera settings</button>
       </form>
-      <p id="settings-status" role="status" aria-live="polite">Use SITE_ADMIN_KEY from the local service configuration.</p>
+      <p id="settings-status" role="status" aria-live="polite">Loading camera settings…</p>
       <section id="destination" hidden>
         <h2>Active camera bridge URL</h2>
         <output id="bridge-url"></output>

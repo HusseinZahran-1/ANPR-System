@@ -39,8 +39,10 @@ Older per-capture exports may be migrated by an operator. The live view reads th
 
 ## Camera-style XML, names and output selection
 
-In /settings, use the site administrator key. Choose Image and XML, Image only,
-or XML only. A custom filename prefix uses PREFIX_YYYYMMDDhhmmssSSS_PLATE,
+Open `/settings` from the server computer using `localhost` or `127.0.0.1` for
+keyless access. Connections from other devices and through a proxy use the site
+administrator key. Choose Image and XML, Image only, or XML only. A custom
+filename prefix uses PREFIX_YYYYMMDDhhmmssSSS_PLATE,
 with the capture time in Asia/Amman. Camera FTP format defaults to the prefix
 JO_MVTC_BAYADER. Both files share the same basename. A collision adds the
 capture ID. If no usable plate text exists, the capture ID occupies the plate slot.
@@ -56,7 +58,8 @@ generated picture filenames with the receiving system before deployment.
 POST /v1/predict accepts multipart export_mode=image, xml, or both. The old
 save_xml=true still requests both. Without either option v1 does not export.
 The operator can also update export_prefix, export_mode, and export_xml_format
-via PUT /ops/camera-settings with X-Site-Admin-Key.
+via PUT /ops/camera-settings with `X-Site-Admin-Key`, or with
+`X-ANPR-Local-Settings: 1` over a direct loopback connection.
 
 Set `export_name_template` in Settings to change the entire basename. For
 example, `{prefix}_{timestamp}_{plate}` renders

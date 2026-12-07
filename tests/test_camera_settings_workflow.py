@@ -12,6 +12,27 @@ from app.main import app
 from app.validator.plate_parts import split_plate_text, suggest_visual_parts
 
 
+def test_settings_open_and_save_without_a_key_on_direct_loopback(monkeypatch, tmp_path):
+    config = Settings(site_admin_key="admin-fixture")
+    monkeypatch.setattr(settings, "get_settings", lambda: config)
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    route = "/ops/camera-settings"
+    headers = {"X-ANPR-Local-Settings": "1"}
+    local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000))
+
+    assert local.get(route).status_code == 401
+    assert local.get(route, headers=headers).status_code == 200
+    assert local.put(route, headers=headers, json={"export_name_template": "GATE_{plate}"}).status_code == 200
+    assert local.get(route, headers=headers).json()["overrides"]["export_name_template"] == "GATE_{plate}"
+    assert local.get(route, headers={**headers, "Forwarded": "for=192.0.2.10"}).status_code == 401
+    assert local.get(route, headers={**headers, "Host": "example.test"}).status_code == 401
+
+    remote = TestClient(app, base_url="http://localhost", client=("192.0.2.10", 50000))
+    assert remote.get(route, headers=headers).status_code == 401
+    assert remote.put(route, headers=headers, json={"isapi_enabled": False}).status_code == 401
+    assert remote.get(route, headers={"X-Site-Admin-Key": "admin-fixture"}).status_code == 200
+
+
 def test_isapi_settings_and_export_template_follow_operator_changes(monkeypatch, tmp_path):
     config = Settings(site_admin_key="admin-fixture", camera_isapi_token="camera-fixture")
     monkeypatch.setattr(settings, "get_settings", lambda: config)

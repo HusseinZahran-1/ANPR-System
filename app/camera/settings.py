@@ -12,7 +12,7 @@ import socket
 import sqlite3
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Response, Security
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Security
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, field_validator
 
@@ -124,7 +124,24 @@ def camera_destination(settings: Settings, preferences: CameraPreferences | None
             "canonical_url": origin + DEFAULT_BRIDGE if origin else None}
 
 
-def _require_admin(key: str | None = Security(_admin_header)) -> None:
+def _is_local_settings_request(request: Request) -> bool:
+    if not request.client or request.headers.get("X-ANPR-Local-Settings") != "1":
+        return False
+    if any(header in request.headers for header in
+           ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto")):
+        return False
+    try:
+        host = request.url.hostname
+        return ip_address(request.client.host).is_loopback and (
+            host == "localhost" or ip_address(host or "").is_loopback
+        )
+    except ValueError:
+        return False
+
+
+def _require_admin(request: Request, key: str | None = Security(_admin_header)) -> None:
+    if not key and _is_local_settings_request(request):
+        return
     expected = get_settings().site_admin_key
     if not expected:
         raise HTTPException(status_code=503, detail="site settings administration is disabled")

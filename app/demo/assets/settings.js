@@ -3,13 +3,18 @@ const statusText = el('settings-status');
 const endpoint = '/ops/camera-settings';
 
 async function request(options = {}, path = '') {
+  const key = el('admin-key').value.trim();
   const response = await fetch(endpoint + path, {
     cache: 'no-store',
     ...options,
-    headers: {'X-Site-Admin-Key': el('admin-key').value.trim(), ...options.headers},
+    headers: {'X-ANPR-Local-Settings': '1', ...(key && {'X-Site-Admin-Key': key}), ...options.headers},
   });
   const body = await response.json();
-  if (!response.ok) throw new Error(typeof body.detail === 'string' ? body.detail : body.detail?.[0]?.msg || 'Check the settings fields.');
+  if (!response.ok) {
+    const error = new Error(typeof body.detail === 'string' ? body.detail : body.detail?.[0]?.msg || 'Check the settings fields.');
+    error.status = response.status;
+    throw error;
+  }
   return body;
 }
 
@@ -96,18 +101,27 @@ function show(settings) {
   queuePreview();
 }
 
-el('unlock').addEventListener('submit', async event => {
-  event.preventDefault();
+async function loadSettings() {
   try {
     show(await request());
+    el('unlock').hidden = true;
     statusText.className = 'status-good';
     statusText.textContent = 'Camera settings loaded.';
   } catch (error) {
     el('editable').hidden = true;
     el('destination').hidden = true;
     statusText.className = 'status-bad';
-    statusText.textContent = error.message;
+    const needsKey = error.status === 401;
+    el('unlock').hidden = !needsKey;
+    statusText.textContent = needsKey && !el('admin-key').value
+      ? 'Use the site administrator key when accessing settings from another device.'
+      : error.message;
   }
+}
+
+el('unlock').addEventListener('submit', event => {
+  event.preventDefault();
+  loadSettings();
 });
 
 el('save-settings').addEventListener('submit', async event => {
@@ -143,3 +157,5 @@ el('save-settings').addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+
+loadSettings();
