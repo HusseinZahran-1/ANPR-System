@@ -49,7 +49,7 @@ from app.ocr.layout import SUPPORTED_LAYOUTS, prepare_layout
 from app.detector import DEFAULT_CONF, DEFAULT_IOU, PlateDetector
 from app.detector.cascade import PrimaryFirstDetector
 from app.detector.fragments import merge_plate_fragments
-from app.validator.plate_parts import split_plate_text
+from app.validator.plate_parts import split_plate_text, suggest_visual_parts
 from app.ocr import conv_out_width, greedy_decode, load_crnn_checkpoint
 from app.ocr.authority_review import possible_authority_text
 from app.ocr.authority_regions import AuthorityRegionReader,load_prefix_reader
@@ -327,7 +327,12 @@ class Pipeline:
                 reading = self._recognize_crop(crop)
             ocr_entry = {"crop_box": box, **reading}
             text = ocr_entry['text']
-            ocr_entry['plate_parts'] = split_plate_text(text)
+            parts = split_plate_text(text)
+            height, width = crop.shape[:2]
+            if (parts["split_basis"] == "unresolved" and len(text) in (5, 6)
+                    and text.isascii() and text.isdecimal() and height >= 16 and width / height >= 1.8):
+                parts = suggest_visual_parts(parts, self._ocr_spatial_tokens(crop))
+            ocr_entry['plate_parts'] = parts
             suggestion = possible_authority_text(text)
             if suggestion:
                 ocr_entry["possible_authority_text"] = suggestion

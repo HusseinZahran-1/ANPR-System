@@ -1,0 +1,91 @@
+from xml.etree import ElementTree as ET
+from io import BytesIO
+
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.api.config import Settings
+from app.camera import archive, isapi2, reviews, routes, settings
+from app.camera.events import CameraEvents
+from app.capture_exports import save_export
+from app.main import app
+from app.validator.plate_parts import split_plate_text, suggest_visual_parts
+
+
+def test_isapi_settings_and_export_template_follow_operator_changes(monkeypatch, tmp_path):
+    config = Settings(site_admin_key="admin-fixture", camera_isapi_token="camera-fixture")
+    monkeypatch.setattr(settings, "get_settings", lambda: config)
+    monkeypatch.setattr(isapi2, "get_settings", lambda: config)
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    monkeypatch.setenv("ANPR_EXPORT_DIR", str(tmp_path / "exports"))
+    client = TestClient(app)
+    route = "/ops/camera-settings"
+    admin = {"X-Site-Admin-Key": "admin-fixture"}
+    assert client.get(route).status_code == 401
+    response = client.put(route, headers=admin, json={
+        "public_host": "receiver.example", "public_port": 8443, "transport": "HTTPS",
+        "isapi_alias": "test", "isapi_heartbeat_s": 30, "isapi_picture_type": "Not Upload Picture",
+        "export_prefix": "JO_GATE", "export_name_template": "{prefix}-{plate}-{timestamp}",
+        "export_xml_format": "camera",
+    })
+    assert response.status_code == 200
+    destination = response.json()["isapi2"]
+    assert destination["host_url"] == "/camera/isapi2/test/camera-fixture"
+    assert (destination["host_ip"], destination["host_port"], destination["version"]) == ("receiver.example", 8443, "HTTPS")
+    assert destination["heartbeat_interval_s"] == 30
+    metadata = {"Content-Type": "application/xml"}
+    url = destination["host_url"]
+    reply = client.post(url, content=b"<event />", headers=metadata)
+    assert reply.json()["message"] == "metadata received"
+    assert client.post(url.replace("/test/", "/wrong/"), content=b"<event />", headers=metadata).status_code == 404
+    assert client.put(route, headers=admin, json={"isapi_enabled": False}).status_code == 200
+    assert client.post(url, content=b"<event />", headers=metadata).status_code == 503
+
+    saved = client.get(route, headers=admin).json()["overrides"]
+    preview = client.post(route + "/preview-export", headers=admin, json=saved).json()
+    assert preview["image_filename"] == "JO_GATE-1330304-20260927144306964.jpg"
+    assert client.put(route, headers=admin, json={"export_name_template": "../{plate}"}).status_code == 422
+    result = save_export(b"test", ".jpg", {"ocr_results": [{"text": "1330304"}]},
+                         source="camera", captured_at="2026-09-27T14:43:06.964+03:00")
+    assert result["image_filename"] == preview["image_filename"]
+    assert result["xml_filename"] == preview["xml_filename"]
+    doc = ET.parse(tmp_path / "exports" / result["folder"] / result["xml_filename"])
+    assert doc.findtext("pictureInfoList/pictureInfo/fileName") == result["image_filename"]
+
+
+def test_visual_numeric_split_remains_provisional():
+    parts = split_plate_text("393936")
+    tokens = [{"character": c, "source_x_center": x}
+              for c, x in zip("393936", [4, 13, 38, 46, 55, 64], strict=True)]
+    result = suggest_visual_parts(parts, tokens)
+    assert (result["plate_code"], result["plate_number"]) == ("39", "3936")
+    assert result["split_basis"] == "visual_ctc_gap"
+    assert result["requires_human_review"]
+    assert parts["plate_code"] is None
+
+
+def test_reviewed_split_is_restored_after_refetch_without_overwriting_ocr(monkeypatch, tmp_path):
+    config = Settings(camera_api_key="camera-fixture")
+    monkeypatch.setattr(routes, "get_settings", lambda: config)
+    monkeypatch.setattr(routes, "events", CameraEvents())
+    monkeypatch.setattr(archive, "ARCHIVE_DIR", tmp_path / "inbox")
+    monkeypatch.setattr(reviews, "REVIEW_DIR", tmp_path / "reviews")
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    buffer = BytesIO()
+    Image.new("RGB", (32, 16)).save(buffer, format="PNG")
+    record = archive.save_capture(image=buffer.getvalue(), content_type="image/png",
+                                  camera_id="gate", original_filename="capture.png")
+    archive.complete_capture(record, result={"ocr_results": [{"text": "393936"}]})
+    client = TestClient(app)
+    headers = {"X-Camera-Key": "camera-fixture"}
+    response = client.post(f"/camera/events/{record['event_id']}/review", headers=headers, json={
+        "reviewer": "operator", "plate_present": True, "plate_readable": True,
+        "corrected_text": "3-93936", "country": "UNKNOWN", "confirmed_from_pixels": True,
+    })
+    assert response.status_code == 201
+    reading = client.get("/camera/events", headers=headers).json()["events"][0]["result"]["ocr_results"][0]
+    assert reading["text"] == "393936"
+    assert reading["plate_parts"] == response.json()["plate_parts"] == {
+        "full_text": "393936", "plate_code": "3", "plate_number": "93936",
+        "split_basis": "reviewed_explicit_separator", "requires_human_review": False,
+    }

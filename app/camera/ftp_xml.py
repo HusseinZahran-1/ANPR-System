@@ -5,7 +5,7 @@ from xml.etree import ElementTree as ET
 
 
 def camera_export_xml(capture_id: str, filename: str | None, result: dict,
-                      captured: datetime, stamp: str) -> bytes:
+                      captured: datetime, stamp: str, *, plate_filename: str | None = None) -> bytes:
     root = ET.Element("FTP")
 
     def fields(parent, **values):
@@ -31,7 +31,7 @@ def camera_export_xml(capture_id: str, filename: str | None, result: dict,
     fields(root, **dict.fromkeys((
         "pilotsafebelt", "vicepilotsafebelt", "pilotsunvisor", "vicepilotsunvisor",
         "envprosign", "dangmark", "uphone", "pendant", "tissueBox", "frontChild",
-        "label", "decoration", "smoking", "perfumeBox", "pdvs", "helmet",
+        "label", "decoration", "smoking", "perfumeBox", "pdvs", "helmet", "pilotmask", "vicepilotMask",
         "plateCharBelieve", "speedLimit",
     )))
     fields(ET.SubElement(root, "illegalInfo"), illegalCode=None, illegalName=None,
@@ -49,13 +49,16 @@ def camera_export_xml(capture_id: str, filename: str | None, result: dict,
            sunRoof=None, words=None, slagTruckCoverPlate=None)
     fields(info, vehicleUsage=None)
     pictures = ET.SubElement(root, "pictureInfoList")
+    if plate_filename:
+        fields(ET.SubElement(pictures, "pictureInfo"), fileName=plate_filename,
+               type="licensePlatePicture", dataType=0, absTime=stamp)
     if filename:
         picture = ET.SubElement(pictures, "pictureInfo")
-        fields(picture, fileName=filename, type="detectionPicture", dataType=0, absTime=stamp)
+        fields(picture, fileName=filename, type="detectionPicture", dataType=0)
         rectangle(picture, "plateRect", detection.get("box"))
         rectangle(picture, "vehicelRect", vehicle.get("box"))
     fields(root, plateCategory=None, plateSize=None, UUID=capture_id,
-           picNum=int(bool(filename)), country=None, area=None)
+           picNum=len(pictures), country=None)
     gps = ET.SubElement(root, "DeviceGPSInfo")
     fields(gps, longitudeType=None, latitudeType=None)
     for coordinate in ("Longitude", "Latitude"):

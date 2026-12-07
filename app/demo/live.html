@@ -71,7 +71,14 @@ function showAnalysis(event){
   analysis.replaceChildren();
   const d=event.result?.decisions?.[0],ocr=event.result?.ocr_results?.[0];
   addText(analysis,'div',d?.decision==='ACCEPT_JORDANIAN'?'Jordanian format match · verify country':'Needs review','pill');
-  if(ocr)analysis.append(anprResults.plateFields(ocr));
+  if(ocr)analysis.append(anprResults.plateFields(ocr,(code,number)=>{
+    if(selectedEvent?.id!==event.id) return 'Split selected for this preview. Switch the review target to save it.';
+    $('platePresent').checked=true;$('plateReadable').checked=true;
+    $('correctedText').value=`${code}-${number}`;$('confirmed').checked=false;
+    reviewDirty=true;$('saveReview').disabled=false;
+    $('reviewStatus').textContent='Confirm the split from the image and save the review.';
+    return 'Split selected. Save the review to keep it.';
+  }));
   else addText(analysis,'div','No plate detected.','detail');
   const suggestion=ocr?.possible_authority_text;
   if(suggestion)addText(analysis,'div',`Possible authority code: ${suggestion} · check the image before confirming.`,'detail');
@@ -180,7 +187,27 @@ $('reviewForm').addEventListener('input',event=>{if(event.target.id!=='reviewer'
 $('reviewLatest').onclick=()=>{if(!displayedEvent||!displayedImage)return;selectReview(displayedEvent,displayedImage)};
 $('platePresent').onchange=()=>{reviewDirty=true;if(!$('platePresent').checked){$('plateReadable').checked=false;$('correctedText').value='';$('country').value='UNKNOWN'}};
 $('plateReadable').onchange=()=>{reviewDirty=true;if($('plateReadable').checked)$('platePresent').checked=true;else $('correctedText').value=''};
-$('reviewForm').onsubmit=async event=>{event.preventDefault();if(!selectedEvent||!connected){$('reviewStatus').textContent='Start the live view and select a capture.';return}const payload={reviewer:$('reviewer').value,plate_present:$('platePresent').checked,plate_readable:$('plateReadable').checked,corrected_text:$('correctedText').value,country:$('country').value,confirmed_from_pixels:$('confirmed').checked};$('saveReview').disabled=true;$('reviewStatus').textContent='Saving reviewed sample…';try{await jsonResponse(await fetch(`/camera/events/${encodeURIComponent(selectedEvent.id)}/review`,{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify(payload)}));$('reviewStatus').textContent='Saved for dataset audit. It is not in model training.';reviewDirty=false}catch(error){$('reviewStatus').textContent=error.message;$('saveReview').disabled=false}};
+$('reviewForm').onsubmit=async event=>{
+  event.preventDefault();
+  if(!selectedEvent||!connected){$('reviewStatus').textContent='Start the live view and select a capture.';return}
+  const target=selectedEvent.id;
+  const payload={reviewer:$('reviewer').value,plate_present:$('platePresent').checked,plate_readable:$('plateReadable').checked,corrected_text:$('correctedText').value,country:$('country').value,confirmed_from_pixels:$('confirmed').checked};
+  $('saveReview').disabled=true;$('reviewStatus').textContent='Saving reviewed sample…';
+  try{
+    const saved=await jsonResponse(await fetch(`/camera/events/${encodeURIComponent(target)}/review`,{method:'POST',headers:{...headers(),'Content-Type':'application/json'},body:JSON.stringify(payload)}));
+    if(saved.plate_parts && displayedEvent?.id===target){
+      const [first,...rest]=displayedEvent.result.ocr_results;
+      displayedEvent={...displayedEvent,result:{...displayedEvent.result,ocr_results:[{...first,plate_parts:saved.plate_parts},...rest]}};
+      showAnalysis(displayedEvent);
+    }
+    if(selectedEvent?.id===target){
+      $('reviewStatus').textContent=saved.plate_parts?'Split confirmed and saved.':'Review saved for dataset audit.';
+      reviewDirty=false;
+    }
+  }catch(error){
+    if(selectedEvent?.id===target){$('reviewStatus').textContent=error.message;$('saveReview').disabled=false}
+  }
+};
 </script>
 </body>
 </html>

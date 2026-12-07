@@ -6,6 +6,8 @@ Numeric strings with more than one possible boundary remain unresolved.
 from __future__ import annotations
 
 import re
+from math import isfinite
+from statistics import median
 
 from .jordanian_validator import normalize_text
 from .rules import GOV_CODES
@@ -40,3 +42,39 @@ def split_plate_text(text: str) -> dict:
         return result
     result.update(plate_code=code, plate_number=number, split_basis=basis)
     return result
+
+
+def propose_boundary(text: str, tokens: list[dict]) -> int | None:
+    """Find a dominant gap between CTC emissions for a short numeric reading."""
+    if len(text) not in (5, 6) or not text.isascii() or not text.isdecimal():
+        return None
+    if len(tokens) != len(text) or "".join(str(token.get("character", "")) for token in tokens) != text:
+        return None
+    try:
+        centers = [float(token["source_x_center"]) for token in tokens]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(isfinite(center) for center in centers):
+        return None
+    gaps = [right - left for left, right in zip(centers, centers[1:])]
+    if min(gaps) <= 0:
+        return None
+    strongest = max(range(len(gaps)), key=gaps.__getitem__)
+    cut = strongest + 1
+    if cut not in (1, 2):
+        return None
+    other_gaps = gaps[:strongest] + gaps[strongest + 1:]
+    if gaps[strongest] < 1.75 * median(other_gaps) or gaps[strongest] < 1.4 * max(other_gaps):
+        return None
+    return cut
+
+
+def suggest_visual_parts(parts: dict, tokens: list[dict]) -> dict:
+    if parts["split_basis"] != "unresolved":
+        return parts
+    full = parts["full_text"]
+    cut = propose_boundary(full, tokens)
+    if cut is None:
+        return parts
+    return {**parts, "plate_code": full[:cut], "plate_number": full[cut:],
+            "split_basis": "visual_ctc_gap", "requires_human_review": True}

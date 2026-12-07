@@ -12,7 +12,7 @@ from app.api.config import get_settings
 from app.api.routes import analyze_upload
 from app.camera.archive import complete_capture, save_capture_export, recent_records, save_capture, stored_capture
 from app.camera.events import events
-from app.camera.reviews import ReviewPayload, save_review
+from app.camera.reviews import ReviewPayload, reviewed_plate_parts, save_review
 from app.camera.settings import authorize_camera_key, camera_destination
 from app.camera.viewer import (
     AUTO_DISABLED_COOKIE, COOKIE, HEADER, MAX_AGE,
@@ -154,6 +154,11 @@ def list_camera_events(request: Request, response: Response, limit: int = 10,
                 for reading in readings
             ]
             result = {**result, "ocr_results": readings}
+        if readings:
+            reviewed = reviewed_plate_parts(event["id"], readings[0].get("text", ""))
+            if reviewed is not None:
+                readings = [{**readings[0], "plate_parts": reviewed}, *readings[1:]]
+                result = {**result, "ocr_results": readings}
         vehicles = result.get("vehicles") or []
         if vehicles:
             primary = select_primary_vehicle([Vehicle.model_validate(vehicle) for vehicle in vehicles])

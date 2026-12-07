@@ -15,6 +15,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from app.api.config import resolve_path
+from app.validator.plate_parts import split_plate_text
 
 REVIEW_DIR = resolve_path(os.getenv("CAMERA_REVIEW_DIR") or "data/reviewed/live_feedback")
 _write_lock = threading.Lock()
@@ -28,6 +29,21 @@ class ReviewPayload(BaseModel):
     corrected_text: str = ""
     country: Literal["JORDAN", "FOREIGN", "UNKNOWN"]
     confirmed_from_pixels: bool
+
+
+def reviewed_plate_parts(event_id: str, model_text: str) -> dict | None:
+    if not re.fullmatch(r"[0-9a-f]{32}", event_id):
+        return None
+    try:
+        review = json.loads((REVIEW_DIR / f"{event_id}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(review, dict) or not review.get("confirmed_from_pixels") or not review.get("plate_readable"):
+        return None
+    parts = split_plate_text(review.get("corrected_text", ""))
+    if parts["split_basis"] != "explicit_separator" or parts["full_text"] != split_plate_text(model_text)["full_text"]:
+        return None
+    return {**parts, "split_basis": "reviewed_explicit_separator", "requires_human_review": False}
 
 
 def _checked(payload: ReviewPayload) -> tuple[str, str]:
@@ -95,4 +111,5 @@ def save_review(event: dict, payload: ReviewPayload) -> dict:
             image_path.unlink(missing_ok=True)
             raise
     return {"review_id": event_id, "saved": True,
-            "training_status": record["training_status"]}
+            "training_status": record["training_status"],
+            "plate_parts": reviewed_plate_parts(event_id, (event["result"].get("ocr_results") or [{}])[0].get("text", ""))}

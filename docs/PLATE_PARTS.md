@@ -29,12 +29,20 @@ explicit numeric separator such as `12-90001`. Seven-digit numeric readings
 use the project's two-digit-code/five-digit-number assumption, exposed as
 `numeric_2_plus_5_assumption`. This is inferred formatting metadata, not a
 separate visual prediction, calibrated confidence or verification of country.
-Unseparated numeric readings with ambiguous boundaries return null code and
-number with `split_basis=unresolved`. For six digits, the UI shows both
-possible groupings below the fields for visual review. Empty and unsupported
-readings still display `Unresolved`. Six digits are not blindly split into 2+4
-because 1+5 is also possible. A future visual boundary reader needs reviewed
-code/number labels and independent evaluation.
+For compact numeric strings of five or six digits on wide crops, the
+pipeline can suggest a boundary using a dominant gap between CTC emission
+centers. It requires the spatial token reading to exactly match the final
+OCR text. This returns `split_basis=visual_ctc_gap` and retains the
+review requirement. Otherwise an ambiguous string returns null parts with
+`split_basis=unresolved`. The UI offers both possible groupings for either
+case. On Live, the selected grouping can be saved with the visual review.
+Reopening that capture shows `reviewed_explicit_separator` if the reviewed
+digits match the original reading. The demo selection is a preview.
 
-This adds structured output, not an OCR accuracy improvement. Human review
-remains required. No original files, camera archives or model weights change.
+The 14-view camera development replay supplied 13 correct proposals. One
+one-digit-code plate had an incorrect full OCR reading. The replay uses
+already reviewed images from one camera and gives only limited one-digit
+coverage. It does not measure independent field accuracy or country.
+
+Split confirmation is separate from country verification. The original
+reading stays in the archive.

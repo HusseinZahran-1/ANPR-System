@@ -17,6 +17,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, field_validator
 
 from app.api.config import Settings, get_settings, resolve_path
+from app.export_names import validate_template
 
 router = APIRouter(prefix="/ops/camera-settings", tags=["operator"])
 _admin_header = APIKeyHeader(name="X-Site-Admin-Key", auto_error=False)
@@ -28,10 +29,20 @@ class CameraPreferences(BaseModel):
     public_port: int | None = Field(default=None, ge=1, le=65535)
     transport: Literal["HTTP", "HTTPS"] | None = None
     bridge_alias: str = Field(default="", pattern=r"^(?:[a-z0-9][a-z0-9-]{0,39})?$")
+    isapi_enabled: bool = True
+    isapi_alias: str = Field(default="", pattern=r"^(?:[a-z0-9][a-z0-9-]{0,39})?$")
+    isapi_heartbeat_s: int = Field(default=0, ge=0, le=86400)
+    isapi_picture_type: Literal["All", "License Plate Picture", "Detection Picture", "Not Upload Picture"] = "Detection Picture"
 
     export_mode: Literal["both", "image", "xml"] = "both"
     export_prefix: str = Field(default="", pattern=r"^[A-Za-z0-9_-]{0,48}$")
+    export_name_template: str = Field(default="", max_length=200)
     export_xml_format: Literal["native", "camera"] = "native"
+
+    @field_validator("export_name_template")
+    @classmethod
+    def check_export_template(cls, value: str) -> str:
+        return validate_template(value)
 
     @field_validator("public_host")
     @classmethod
@@ -121,8 +132,25 @@ def _require_admin(key: str | None = Security(_admin_header)) -> None:
         raise HTTPException(status_code=401, detail="invalid site administrator key")
 
 
+def isapi_destination(settings: Settings, preferences: CameraPreferences) -> dict:
+    endpoint = camera_destination(settings, preferences)
+    prefix = f"/camera/isapi2/{preferences.isapi_alias}" if preferences.isapi_alias else "/camera/isapi2"
+    return {
+        "enabled": preferences.isapi_enabled,
+        "version": endpoint["transport"],
+        "host_ip": endpoint["host"],
+        "host_port": endpoint["port"],
+        "host_url": f"{prefix}/{settings.camera_isapi_token}" if settings.camera_isapi_token else None,
+        "heartbeat_interval_s": preferences.isapi_heartbeat_s,
+        "uploaded_picture_type": preferences.isapi_picture_type,
+        "authentication_mode": "None",
+        "platform_response_verification": False,
+    }
+
+
 def _describe(settings: Settings, preferences: CameraPreferences, digest: str) -> dict:
     return {"overrides": preferences.model_dump(), "effective": camera_destination(settings, preferences),
+            "isapi2": isapi_destination(settings, preferences),
             "camera_key_configured": bool(digest or settings.camera_api_key), "canonical_path": DEFAULT_BRIDGE}
 
 
@@ -130,6 +158,17 @@ def _describe(settings: Settings, preferences: CameraPreferences, digest: str) -
 def get_camera_settings(response: Response) -> dict:
     response.headers["Cache-Control"] = "no-store"
     return _describe(get_settings(), *camera_preferences())
+
+
+@router.post("/preview-export", dependencies=[Depends(_require_admin)])
+def preview_export(preferences: CameraPreferences, response: Response) -> dict:
+    from app.capture_exports import capture_basename
+
+    response.headers["Cache-Control"] = "no-store"
+    result = {"ocr_results": [{"text": "1330304"}], "vehicles": [{"detection_class": "car"}]}
+    name = capture_basename(preferences, result, "0" * 32, "20260927144306964", "front-gate")
+    return {"image_filename": name + ".jpg" if preferences.export_mode != "xml" else None,
+            "xml_filename": name + ".xml" if preferences.export_mode != "image" else None}
 
 
 @router.put("", dependencies=[Depends(_require_admin)])
