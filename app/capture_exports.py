@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 from typing import Literal
 import re
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
@@ -296,23 +295,28 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
             else:
                 xml = _xml(export, image, result, source, captured.isoformat(), camera_id)
             files.append((export.xml_filename, xml))
-        with TemporaryDirectory(prefix=".pending-", dir=folder) as temporary:
-            staging = Path(temporary)
+        # Stage directly in the final directory so Windows files inherit the
+        # export folder's ACL, even when publication uses an atomic rename.
+        staged = []
+        published = []
+        try:
             for name, content in files:
-                with (staging / name).open("xb") as stream:
+                pending = folder / f".pending-{uuid4().hex}.tmp"
+                with pending.open("xb") as stream:
+                    staged.append((pending, folder / name))
                     stream.write(content)
                     stream.flush()
                     os.fsync(stream.fileno())
-            published = []
-            try:
-                for name, _ in files:
-                    destination = folder / name
-                    (staging / name).replace(destination)
-                    published.append(destination)
-            except OSError:
-                for destination in published:
-                    destination.unlink(missing_ok=True)
-                raise
+            for pending, destination in staged:
+                pending.replace(destination)
+                published.append(destination)
+        except OSError:
+            for destination in published:
+                destination.unlink(missing_ok=True)
+            raise
+        finally:
+            for pending, _ in staged:
+                pending.unlink(missing_ok=True)
     finally:
         if plate_reservation is not None:
             plate_reservation.unlink(missing_ok=True)

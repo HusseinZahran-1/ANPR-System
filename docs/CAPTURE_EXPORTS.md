@@ -91,3 +91,6 @@ robocopy '\\ANPR-PC\Exports' 'D:\Company\ANPR' *.jpg *.png *.xml /S /XO /R:2 /W:
 The dated subfolders and matching image/XML names are preserved. The consumer
 can watch for the XML file when processing image-and-XML exports because ANPR
 publishes the referenced images before the XML.
+
+On Windows, new exports inherit access from their dated export folder. Configure
+read permissions on the folder and the Windows share for the consumer account.
