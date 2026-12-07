@@ -19,6 +19,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, field_validator
 
 from app.api.config import Settings, get_settings, resolve_path
+from app.api.local_access import is_direct_loopback
 from app.export_names import validate_template
 
 router = APIRouter(prefix="/ops/camera-settings", tags=["operator"])
@@ -131,18 +132,7 @@ def camera_destination(settings: Settings, preferences: CameraPreferences | None
 
 
 def _is_local_settings_request(request: Request) -> bool:
-    if not request.client or request.headers.get("X-ANPR-Local-Settings") != "1":
-        return False
-    if any(header in request.headers for header in
-           ("forwarded", "x-forwarded-for", "x-forwarded-host", "x-forwarded-proto")):
-        return False
-    try:
-        host = request.url.hostname
-        return ip_address(request.client.host).is_loopback and (
-            host == "localhost" or ip_address(host or "").is_loopback
-        )
-    except ValueError:
-        return False
+    return request.headers.get("X-ANPR-Local-Settings") == "1" and is_direct_loopback(request)
 
 
 def _require_admin(request: Request, key: str | None = Security(_admin_header)) -> None:

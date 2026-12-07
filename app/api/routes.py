@@ -9,7 +9,6 @@ import tempfile
 import threading
 from typing import Literal
 from functools import lru_cache
-from ipaddress import ip_address
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Security, UploadFile
@@ -20,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.config import get_settings
 from app.api.keys import valid_issued_key
+from app.api.local_access import is_direct_loopback
 from app.capture_exports import CaptureExport, save_export
 from app.pipeline import Pipeline
 from app.vehicle import Vehicle, VehicleStatus, vehicle_evidence
@@ -276,6 +276,8 @@ _inference_key_header = APIKeyHeader(name="X-Inference-Key", auto_error=False)
 
 
 def _authorize_inference(request: Request, key: str | None = Security(_inference_key_header)) -> None:
+    if not key and is_direct_loopback(request):
+        return
     settings = get_settings()
     if settings.inference_api_key and key and hmac.compare_digest(
             key.encode(), settings.inference_api_key.encode()):
@@ -284,13 +286,7 @@ def _authorize_inference(request: Request, key: str | None = Security(_inference
         return
     if settings.inference_api_key or settings.inference_admin_key:
         raise HTTPException(status_code=401, detail="invalid inference API key")
-    try:
-        local = request.client is not None and ip_address(request.client.host).is_loopback
-        loopback_bind = ip_address(settings.host).is_loopback
-    except ValueError:
-        local = loopback_bind = False
-    if not local or not loopback_bind:
-        raise HTTPException(status_code=503, detail="inference API key required for network deployment")
+    raise HTTPException(status_code=503, detail="inference API key required for network deployment")
 
 
 @lru_cache(maxsize=16)

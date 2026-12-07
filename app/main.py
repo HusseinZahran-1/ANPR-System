@@ -4,8 +4,9 @@ from pathlib import Path
 import asyncio
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.keys import router as keys_router
@@ -16,6 +17,7 @@ from app.camera.isapi2 import router as isapi2_router
 from app.camera.archive import recent_captures
 from app.camera.events import events
 from app.ocr.learning_routes import router as learning_router, schedule_training
+from app.demo_pages import PAGES, operator_page, render_page
 
 
 @asynccontextmanager
@@ -37,6 +39,7 @@ app = FastAPI(
     title="Jordan ANPR",
     description="Jordan-focused license plate detection, OCR, and validation.",
     version="1.0.0",
+    docs_url=None,
     lifespan=lifespan,
 )
 app.include_router(router)
@@ -49,50 +52,13 @@ app.include_router(learning_router)
 app.mount("/assets", StaticFiles(directory=Path(__file__).parent / "demo" / "assets"), name="assets")
 
 
-@app.get("/", include_in_schema=False)
-def home() -> FileResponse:
-    return FileResponse(Path(__file__).parent / "demo" / "workspace.html",
-                        media_type="text/html; charset=utf-8")
+for page_path, _, filename in PAGES:
+    if filename is not None:
+        app.add_api_route(page_path, operator_page, methods=["GET"], include_in_schema=False,
+                          response_class=HTMLResponse)
 
 
-@app.get("/settings", include_in_schema=False)
-def settings_page() -> FileResponse:
-    return FileResponse(Path(__file__).parent / "demo" / "export_settings.html",
-                        media_type="text/html; charset=utf-8",
-                        headers={"Cache-Control": "no-store"})
-
-
-@app.get("/camera-settings", include_in_schema=False)
-def camera_settings_page() -> FileResponse:
-    return FileResponse(Path(__file__).parent / "demo" / "settings.html",
-                        media_type="text/html; charset=utf-8",
-                        headers={"Cache-Control": "no-store"})
-
-
-@app.get("/demo", include_in_schema=False)
-def demo() -> FileResponse:
-    """Serve the company demo on the same origin as the API."""
-    return FileResponse(Path(__file__).parent / "demo" / "index.html",
-                        media_type="text/html; charset=utf-8")
-
-
-@app.get("/live", include_in_schema=False)
-def live() -> FileResponse:
-    """Serve the local camera monitor."""
-    return FileResponse(Path(__file__).parent / "demo" / "live.html",
-                        media_type="text/html; charset=utf-8")
-
-
-
-@app.get("/api", include_in_schema=False)
-def api_console() -> FileResponse:
-    """Serve the English key management and inference console."""
-    return FileResponse(Path(__file__).parent / "demo" / "api.html",
-                        media_type="text/html; charset=utf-8",
-                        headers={"Cache-Control": "no-store"})
-
-
-@app.get("/models", include_in_schema=False)
-def learning_page() -> FileResponse:
-    return FileResponse(Path(__file__).parent / "demo" / "models.html",
-                        media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+@app.get("/docs", include_in_schema=False)
+def api_docs(request: Request) -> HTMLResponse:
+    docs = get_swagger_ui_html(openapi_url=request.url_for("openapi").path, title="Jordan ANPR | API docs")
+    return render_page(request, docs.body.decode())

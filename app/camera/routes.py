@@ -9,6 +9,7 @@ from fastapi.responses import Response
 from starlette.concurrency import run_in_threadpool
 
 from app.api.config import get_settings
+from app.api.local_access import is_direct_loopback
 from app.api.routes import analyze_upload
 from app.camera.archive import complete_capture, save_capture_export, recent_records, save_capture, stored_capture
 from app.camera.events import events
@@ -25,18 +26,16 @@ from app.vehicle import Vehicle, select_primary_vehicle
 router = APIRouter(prefix="/camera", tags=["camera"])
 
 
-def _authorize(key: str | None) -> None:
-    authorize_camera_key(key, get_settings())
-
-
 @router.post("/events", status_code=201)
 async def receive_camera_image(
+    request: Request,
     file: UploadFile = File(...),
     camera_id: str = Form("gate-1"),
     x_camera_key: str | None = Header(None),
 ) -> dict:
     """Receive a camera capture, run ANPR, and publish it to the live page."""
-    _authorize(x_camera_key)
+    if x_camera_key or not is_direct_loopback(request):
+        authorize_camera_key(x_camera_key, get_settings())
     return await _store_camera_image(file, camera_id)
 
 
@@ -68,6 +67,8 @@ async def _store_camera_image(file: UploadFile, camera_id: str) -> dict:
 
 @router.post("/viewer/session", status_code=204)
 def start_viewer_session(request: Request, x_camera_key: str | None = Header(None)) -> Response:
+    if not x_camera_key and request.headers.get(HEADER) == "1" and is_direct_loopback(request):
+        return Response(status_code=204, headers={"Cache-Control": "no-store"})
     settings = get_settings()
     local = not x_camera_key and request.headers.get(HEADER) == "1" and is_local_viewer(request, settings)
     session = make_viewer_session(x_camera_key, settings, local=local)
@@ -85,7 +86,7 @@ def check_viewer_session(request: Request, response: Response) -> dict:
     settings = get_settings()
     return {
         "connected": has_viewer_session(request, settings),
-        "local_access": is_local_viewer(request, settings),
+        "local_access": is_direct_loopback(request) or is_local_viewer(request, settings),
         "auto_connect": is_local_viewer(request, settings) and AUTO_DISABLED_COOKIE not in request.cookies,
     }
 
@@ -119,13 +120,13 @@ def get_camera_bridge(request: Request, response: Response, x_camera_key: str | 
 
 @router.post("/bridge/{alias}", status_code=201)
 async def receive_camera_alias(
-    alias: str, file: UploadFile = File(...), camera_id: str = Form("gate-1"),
+    request: Request, alias: str, file: UploadFile = File(...), camera_id: str = Form("gate-1"),
     x_camera_key: str | None = Header(None),
 ) -> dict:
     if camera_destination(get_settings())["bridge_path"] != f"/camera/bridge/{alias}":
         await file.close()
         raise HTTPException(status_code=404, detail="camera bridge path not configured")
-    return await receive_camera_image(file=file, camera_id=camera_id, x_camera_key=x_camera_key)
+    return await receive_camera_image(request, file=file, camera_id=camera_id, x_camera_key=x_camera_key)
 
 
 @router.get("/events")

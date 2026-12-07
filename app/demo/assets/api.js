@@ -6,6 +6,8 @@ const managementStatus = get('manage-status');
 const requestStatus = get('request-status');
 const newKey = get('new-key');
 const responseOutput = get('response');
+const localAccess = document.body.dataset.access === 'local';
+if (localAccess) get('api-key').required = false;
 
 function adminHeaders() {
   return { 'X-Inference-Admin-Key': get('admin').value.trim() };
@@ -103,7 +105,7 @@ requestForm.addEventListener('submit', async event => {
   try {
     const result = await readResponse(await fetch('/v1/predict', {
       method: 'POST',
-      headers: {'X-Inference-Key': get('api-key').value.trim()},
+      headers: localAccess ? {} : {'X-Inference-Key': get('api-key').value.trim()},
       body: payload,
     }));
     responseOutput.textContent = JSON.stringify(result, null, 2);
@@ -118,7 +120,7 @@ requestForm.addEventListener('submit', async event => {
 
 get('example').textContent = [
   'curl --fail-with-body',
-  '  -H "X-Inference-Key: YOUR_KEY"',
+  ...(!localAccess ? ['  -H "X-Inference-Key: YOUR_KEY"'] : []),
   '  -F "file=@scene.jpg;type=image/jpeg"',
   '  -F "save_xml=true"',
   `  ${location.origin}/v1/predict`,

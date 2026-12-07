@@ -17,15 +17,11 @@
 </head>
 <body>
 <main class="portal">
-  <nav class="portal-nav" aria-label="Main navigation">
-    <strong><a href="/">JORDAN ANPR</a></strong><a href="/demo">Image analysis</a>
-    <a href="/live">Live camera</a><a href="/api">API console</a><a href="/settings">Export settings</a>
-  </nav>
   <header class="portal-header"><h1>Camera settings</h1></header>
   <div class="panel-grid">
     <section class="panel">
-      <h2>Operator access</h2>
-      <form id="unlock" hidden>
+      <h2 data-remote-only>Operator access</h2>
+      <form id="unlock" hidden data-remote-only>
         <label>Site administrator key<input id="admin-key" type="password" autocomplete="off" required></label>
         <button type="submit">Load camera settings</button>
       </form>
@@ -35,7 +31,7 @@
         <output id="bridge-url"></output>
       </section>
       <p class="muted">Stable upload path <code>/camera/events</code></p>
-      <p class="muted">Upload authentication <code>X-Camera-Key</code></p>
+      <p class="muted" data-remote-only>Upload authentication <code>X-Camera-Key</code></p>
     </section>
     <section class="panel" id="editable" hidden>
       <form id="save-settings">
@@ -63,8 +59,8 @@
         <legend>HTTP upload bridge</legend>
         <label>Bridge alias<input id="bridge-alias" pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" placeholder="front-gate"></label>
         <p class="muted">An alias creates <code>/camera/bridge/&lt;alias&gt;</code>. The stable upload path remains available.</p>
-        <label>New camera API key (optional)<input id="new-camera-key" type="password" autocomplete="new-password" minlength="16" maxlength="128" pattern="[A-Za-z0-9_\-]{16,128}"></label>
-        <p class="muted">Use at least 16 letters, numbers, underscores or hyphens. Save a new key only when ready to update camera clients.</p>
+        <label data-remote-only>New camera API key (optional)<input id="new-camera-key" type="password" autocomplete="new-password" minlength="16" maxlength="128" pattern="[A-Za-z0-9_\-]{16,128}"></label>
+        <p class="muted" data-remote-only>Use at least 16 letters, numbers, underscores or hyphens. Save a new key only when ready to update camera clients.</p>
         </fieldset>
         <button type="submit" id="save-button">Save settings</button>
         <p id="save-status" role="status" aria-live="polite"></p>

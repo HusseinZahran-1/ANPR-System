@@ -16,12 +16,9 @@
 </head>
 <body>
 <main class="portal">
-  <nav class="portal-nav" aria-label="Main navigation">
-    <strong><a href="/">JORDAN ANPR</a></strong><a href="/demo">Image analysis</a><a href="/api">API console</a>
-  </nav>
   <header class="portal-header"><h1>Export settings</h1></header>
   <section class="panel export-panel" aria-label="Export configuration">
-    <form id="unlock" hidden>
+    <form id="unlock" hidden data-remote-only>
       <label>Site administrator key<input id="admin-key" type="password" autocomplete="off" required></label>
       <button type="submit">Unlock settings</button>
     </form>
