@@ -21,7 +21,7 @@ PAGES = (
 
 
 def render_page(request: Request, html: str) -> HTMLResponse:
-    active = request.url.path
+    active = "/docs" if request.url.path == "/redoc" else request.url.path
     links = []
     for route, label, _ in PAGES:
         current = ' aria-current="page"' if route == active else ""

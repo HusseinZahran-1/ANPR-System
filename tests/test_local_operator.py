@@ -9,13 +9,14 @@ from app.main import app
 def test_all_operator_pages_share_the_complete_navigation():
     client = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 55000))
     routes = ("/", "/demo", "/live", "/api", "/settings", "/camera-settings", "/models", "/docs")
-    for path in routes:
+    for path in (*routes, "/redoc"):
         response = client.get(path)
         assert response.status_code == 200
         assert '<body data-access="local">' in response.text
         nav = response.text.split('<nav aria-label="Main navigation">', 1)[1].split("</nav>", 1)[0]
         assert all(f'href="{link}"' in nav for link in routes)
-        assert f'href="{path}" aria-current="page"' in nav
+        active = "/docs" if path == "/redoc" else path
+        assert f'href="{active}" aria-current="page"' in nav
         assert nav.count('aria-current="page"') == 1
 
 

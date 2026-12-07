@@ -5,7 +5,7 @@ import asyncio
 from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
-from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -40,6 +40,7 @@ app = FastAPI(
     description="Jordan-focused license plate detection, OCR, and validation.",
     version="1.0.0",
     docs_url=None,
+    redoc_url=None,
     lifespan=lifespan,
 )
 app.include_router(router)
@@ -61,4 +62,10 @@ for page_path, _, filename in PAGES:
 @app.get("/docs", include_in_schema=False)
 def api_docs(request: Request) -> HTMLResponse:
     docs = get_swagger_ui_html(openapi_url=request.url_for("openapi").path, title="Jordan ANPR | API docs")
+    return render_page(request, docs.body.decode())
+
+
+@app.get("/redoc", include_in_schema=False)
+def api_reference(request: Request) -> HTMLResponse:
+    docs = get_redoc_html(openapi_url=request.url_for("openapi").path, title="Jordan ANPR | API reference")
     return render_page(request, docs.body.decode())
