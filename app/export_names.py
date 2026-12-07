@@ -14,6 +14,9 @@ def validate_template(template: str) -> str:
     template = template.strip()
     if not template:
         return ""
+    template = re.sub(r"\.(?:jpe?g|png|xml)$", "", template, flags=re.IGNORECASE)
+    if not template:
+        raise ValueError("Enter a filename before the extension")
     remainder = TOKEN.sub("", template)
     fields = TOKEN.findall(template)
     if (remainder and not LITERAL.fullmatch(remainder)) or any(key not in TOKEN_LIMITS for key in fields):

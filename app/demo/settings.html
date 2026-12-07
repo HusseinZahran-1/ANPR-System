@@ -39,25 +39,26 @@
       <p class="muted">Upload authentication <code>X-Camera-Key</code></p>
     </section>
     <section class="panel" id="editable" hidden>
-      <h2>Camera destination</h2>
-      <p class="muted">Use the receiver address reachable from the camera. Blank fields use the deployment settings.</p>
       <form id="save-settings">
         <fieldset>
         <legend>ISAPI2</legend>
         <label class="toggle-row"><input id="isapi-enabled" type="checkbox"> Enable ISAPI2 receiver</label>
-        <label>Host IP address / domain name<input id="public-host" placeholder="Receiver IP or DNS name"></label>
         <div class="compact-fields">
-          <label>Host port<input id="public-port" type="number" min="1" max="65535" placeholder="Deployment default"></label>
           <label>Version<select id="transport"><option value="">Deployment default</option><option>HTTP</option><option>HTTPS</option></select></label>
+          <label>Host port<input id="public-port" type="number" min="1" max="65535" placeholder="Deployment default"></label>
         </div>
-        <label>Host URL name (optional)<input id="isapi-alias" pattern="[a-z0-9][a-z0-9\-]{0,39}" maxlength="40" placeholder="test"></label>
-        <label>Host URL to paste into the camera<input id="isapi-host-url" readonly></label>
-        <button type="button" id="copy-isapi">Copy camera settings</button>
+        <label>Host IP address or domain name<input id="public-host" placeholder="Receiver IP or DNS name"></label>
+        <label>Host URL alias<input id="isapi-alias" pattern="/?[a-z0-9][a-z0-9\-]{0,39}" maxlength="41" placeholder="/test"></label>
         <div class="compact-fields">
           <label>Heartbeat interval (seconds)<input id="heartbeat" type="number" min="0" max="86400" value="0"></label>
           <label>Uploaded picture type<select id="picture-type"><option>Detection Picture</option><option>All</option><option>License Plate Picture</option><option>Not Upload Picture</option></select></label>
+          <label>Authentication mode<input value="None (private URL token)" readonly></label>
+          <label>Platform Response Verification<input value="Off" readonly></label>
+          <label>Cloud storage<input value="Disabled" readonly></label>
         </div>
-        <p class="muted">Authentication Mode: None · Platform Response Verification: Off. Keep the generated Host URL private. Image analysis needs a picture.</p>
+        <label>Saved Host URL for the camera<input id="isapi-host-url" readonly></label>
+        <p class="muted">Save to update the Host URL. Copy it into the camera with its private token. The receiver address must be reachable from the camera. HTTPS requires a TLS listener or proxy.</p>
+        <button type="button" id="copy-isapi">Copy camera settings</button>
         </fieldset>
         <fieldset>
         <legend>HTTP upload bridge</legend>
@@ -69,13 +70,15 @@
         <fieldset>
         <legend>Export files</legend>
         <label>Export filename prefix<input id="export-prefix" maxlength="48" pattern="[A-Za-z0-9_\-]+" placeholder="JO_MVTC_BAYADER"></label>
-        <label>Filename template<input id="export-template" maxlength="200" placeholder="{prefix}_{timestamp}_{plate}" aria-describedby="name-tokens"></label>
-        <p class="muted" id="name-tokens">Use an exact name or insert <code>{prefix}</code>, <code>{timestamp}</code>, <code>{plate}</code>, <code>{vehicle_type}</code>, <code>{camera_id}</code>, <code>{capture_id}</code>. Leave the template blank to use the default.</p>
+        <label>Filename template for new captures<input id="export-template" maxlength="200" placeholder="{prefix}_{timestamp}_{plate}" aria-describedby="name-tokens"></label>
+        <button type="button" id="use-camera-format">Use camera XML and filename pattern</button>
+        <p class="muted" id="name-tokens">Enter a name or insert <code>{prefix}</code>, <code>{timestamp}</code>, <code>{plate}</code>, <code>{vehicle_type}</code>, <code>{camera_id}</code> or <code>{capture_id}</code>. The image and XML share the name. A capture ID is added if the name already exists.</p>
         <label>Export files<select id="export-mode"><option value="both">Image and XML</option><option value="image">Image only</option><option value="xml">XML only</option></select></label>
         <label>XML format<select id="export-format"><option value="native">ANPR</option><option value="camera">Camera FTP</option></select></label>
         <output class="settings-output" id="export-preview" aria-live="polite"></output>
         </fieldset>
-        <button type="submit">Save camera settings</button>
+        <button type="submit" id="save-button">Save settings</button>
+        <p id="save-status" role="status" aria-live="polite"></p>
       </form>
     </section>
   </div>

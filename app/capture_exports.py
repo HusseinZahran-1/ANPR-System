@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
 
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel
 
 from app.api.config import resolve_path
@@ -212,6 +214,24 @@ def _reserve_name(folder: Path, basename: str) -> Path | None:
     return reservation
 
 
+def _plate_jpeg(image: bytes, result: dict) -> bytes | None:
+    detection = next(iter(result.get("detections") or []), {})
+    box = detection.get("box")
+    if not box or len(box) != 4:
+        return None
+    try:
+        with Image.open(BytesIO(image)) as scene:
+            x1, y1, x2, y2 = (int(value) for value in box)
+            rect = (max(0, x1), max(0, y1), min(scene.width, x2), min(scene.height, y2))
+            if rect[0] >= rect[2] or rect[1] >= rect[3]:
+                return None
+            output = BytesIO()
+            scene.crop(rect).convert("RGB").save(output, format="JPEG", quality=95)
+            return output.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        return None
+
+
 def save_export(image: bytes, suffix: str, result: dict, *, source: str,
                 capture_id: str | None = None, captured_at: str | None = None,
                 camera_id: str | None = None,
@@ -245,13 +265,27 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
 
     export = CaptureExport(id=capture_id, folder=day, image_filename=basename + suffix if mode != "xml" else None,
                            xml_filename=basename + ".xml" if mode != "image" else None)
+    plate_filename = None
+    plate_reservation = None
     try:
         files = []
         if export.image_filename:
             files.append((export.image_filename, image))
         if export.xml_filename:
             if preferences.export_xml_format == "camera":
-                xml = camera_export_xml(export.id, export.image_filename, result, local, stamp)
+                crop = _plate_jpeg(image, result) if export.image_filename else None
+                if crop is not None:
+                    plate_name = f"{basename}_plate"
+                    plate_reservation = _reserve_name(folder, plate_name)
+                    if plate_reservation is None:
+                        plate_name += f"_{capture_id}"
+                        plate_reservation = _reserve_name(folder, plate_name)
+                    if plate_reservation is None:
+                        raise FileExistsError("plate crop name is already in use")
+                    plate_filename = plate_name + ".jpg"
+                    files.append((plate_filename, crop))
+                xml = camera_export_xml(export.id, export.image_filename, result, local, stamp,
+                                        plate_filename=plate_filename)
             else:
                 xml = _xml(export, image, result, source, captured.isoformat(), camera_id)
             files.append((export.xml_filename, xml))
@@ -273,5 +307,10 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
                     destination.unlink(missing_ok=True)
                 raise
     finally:
+        if plate_reservation is not None:
+            plate_reservation.unlink(missing_ok=True)
         reservation.unlink(missing_ok=True)
-    return export.model_dump()
+    saved = export.model_dump()
+    if plate_filename:
+        saved["plate_image_filename"] = plate_filename
+    return saved

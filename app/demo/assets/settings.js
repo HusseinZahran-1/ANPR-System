@@ -46,6 +46,12 @@ for (const id of ['export-prefix', 'export-template', 'export-mode', 'export-for
   el(id).addEventListener('input', queuePreview);
 }
 
+el('use-camera-format').addEventListener('click', () => {
+  el('export-format').value = 'camera';
+  el('export-template').value = '{prefix}_{timestamp}_{plate}';
+  queuePreview();
+});
+
 el('copy-isapi').addEventListener('click', async () => {
   const {version, host_ip, host_port, host_url, heartbeat_interval_s,
     uploaded_picture_type, authentication_mode} = activeIsapi;
@@ -73,7 +79,7 @@ function show(settings) {
   el('bridge-alias').value = values.bridge_alias;
   activeIsapi = settings.isapi2;
   el('isapi-enabled').checked = activeIsapi.enabled;
-  el('isapi-alias').value = values.isapi_alias;
+  el('isapi-alias').value = values.isapi_alias ? `/${values.isapi_alias}` : '';
   el('heartbeat').value = values.isapi_heartbeat_s;
   el('picture-type').value = values.isapi_picture_type;
   el('isapi-host-url').value = activeIsapi.host_url || '';
@@ -106,8 +112,10 @@ el('unlock').addEventListener('submit', async event => {
 
 el('save-settings').addEventListener('submit', async event => {
   event.preventDefault();
-  const button = event.currentTarget.querySelector('button');
+  const button = el('save-button');
+  const saveStatus = el('save-status');
   button.disabled = true;
+  saveStatus.textContent = '';
   const cameraKey = el('new-camera-key').value.trim();
   try {
     show(await request({
@@ -119,18 +127,18 @@ el('save-settings').addEventListener('submit', async event => {
         transport: el('transport').value || null,
         bridge_alias: el('bridge-alias').value.trim(),
         isapi_enabled: el('isapi-enabled').checked,
-        isapi_alias: el('isapi-alias').value.trim(),
+        isapi_alias: el('isapi-alias').value.trim().replace(/^\//, ''),
         isapi_heartbeat_s: Number(el('heartbeat').value),
         isapi_picture_type: el('picture-type').value,
         ...exportFields(),
         camera_key: cameraKey || null,
       }),
     }));
-    statusText.className = 'status-good';
-    statusText.textContent = cameraKey ? 'Settings saved. Update clients to use the new camera API key.' : 'Settings saved.';
+    saveStatus.className = 'status-good';
+    saveStatus.textContent = cameraKey ? 'Settings saved. Update clients to use the new camera API key.' : 'Settings saved.';
   } catch (error) {
-    statusText.className = 'status-bad';
-    statusText.textContent = error.message;
+    saveStatus.className = 'status-bad';
+    saveStatus.textContent = error.message;
   } finally {
     button.disabled = false;
   }

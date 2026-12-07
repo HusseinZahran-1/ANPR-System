@@ -47,9 +47,11 @@ capture ID. If no usable plate text exists, the capture ID occupies the plate sl
 
 Camera FTP format uses the FTP root and camera field names, including dateTime,
 licensePlate, pictureInfoList, and country. Unsupported measurements and camera
-hardware metadata are empty. The picture entry names the file actually saved.
-XML-only exports have no picture entry. Confirm the consuming system accepts
-empty fields and this single-image structure before deployment.
+hardware metadata are empty. With Image and XML selected, the XML references
+the original scene and, when a plate box is available, a `_plate.jpg` crop.
+The two entries use the camera types `licensePlatePicture` and `detectionPicture`.
+XML-only exports have no picture entries. Verify empty-field handling and the
+generated picture filenames with the receiving system before deployment.
 
 POST /v1/predict accepts multipart export_mode=image, xml, or both. The old
 save_xml=true still requests both. Without either option v1 does not export.
@@ -61,7 +63,8 @@ example, `{prefix}_{timestamp}_{plate}` renders
 `JO_MVTC_BAYADER_20260927144306964_1330304` with the camera defaults.
 Available tokens are `{prefix}`, `{timestamp}`, `{plate}`,
 `{vehicle_type}`, `{camera_id}`, and `{capture_id}`. The template
-also accepts a literal name. File extensions come from the selected
+also accepts a literal name and strips a trailing JPEG, PNG or XML extension.
+File extensions come from the selected
 output mode. Names that collide still receive a capture ID suffix.
 The authenticated `POST /ops/camera-settings/preview-export` returns a
 synthetic example independent of the current settings.
