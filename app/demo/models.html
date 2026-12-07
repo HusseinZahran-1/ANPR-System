@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jordan ANPR | OCR learning</title>
+  <link rel="stylesheet" href="/assets/workspace.css">
+  <style>
+    .model-panel { margin-bottom: 16px; }
+    .model-panel p { margin: 8px 0; }
+    .model-table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+    .model-table caption { text-align: left; margin-bottom: 6px; color: var(--muted); }
+    .model-table th, .model-table td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+    .model-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .model-actions button + button { color: var(--text); background: #294651; }
+  </style>
+  <script defer src="/assets/models.js"></script>
+</head>
+<body>
+<main class="portal">
+  <nav class="portal-nav" aria-label="Main navigation">
+    <strong><a href="/">JORDAN ANPR</a></strong><a href="/live">Live camera</a><a href="/settings">Export settings</a>
+  </nav>
+  <header class="portal-header"><h1>OCR learning</h1></header>
+  <form id="model-unlock" hidden>
+    <label>Site administrator key<input type="password" id="model-key" autocomplete="off" required></label>
+    <button type="submit">Unlock OCR learning</button>
+  </form>
+  <p id="model-status" role="status">Loading model status…</p>
+  <section class="panel model-panel" id="training-panel" hidden>
+    <h2>Automatic training</h2>
+    <p id="active-model"></p>
+    <p id="training-counts"></p>
+    <p id="training-detail" class="muted"></p>
+    <p><a href="/live">Review camera plate crops</a></p>
+  </section>
+  <section class="panel model-panel" id="candidate-panel" hidden>
+    <h2>Latest comparison</h2>
+    <p id="candidate-id" class="muted"></p>
+    <p id="candidate-state"></p>
+    <table id="model-table" class="model-table" hidden>
+      <caption>Both models read the same held-out plate crops.</caption>
+      <thead><tr><th scope="col">Measure</th><th scope="col">Previous model</th><th scope="col">New model</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Exact plate readings</th><td id="baseline-exact"></td><td id="candidate-exact"></td></tr>
+        <tr><th scope="row">Character error rate</th><td id="baseline-cer"></td><td id="candidate-cer"></td></tr>
+      </tbody>
+    </table>
+    <p id="comparison-detail" class="muted"></p>
+    <div id="model-actions" class="model-actions" hidden>
+      <button type="button" id="approve-model">Approve and use new model</button>
+      <button type="button" id="reject-model">Reject</button>
+    </div>
+  </section>
+</main>
+</body>
+</html>

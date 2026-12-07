@@ -231,6 +231,15 @@ class Pipeline:
             self.authority_reader = AuthorityRegionReader(prefix_reader,self._ocr_spatial_tokens,
                                                           min_prefix_confidence=authority_min_prefix_confidence)
 
+    def use_ocr_checkpoint(self, path, *, weights_only=True):
+        """Replace OCR weights without rebuilding the detector or prefix reader."""
+        loaded = load_crnn_checkpoint(path, self.device, weights_only=weights_only)
+        if (loaded["alphabet"], loaded["height"], loaded["wmax"], loaded["min_resized_w"], loaded["pad_to_max_width"]) != (
+                self.alphabet, self.ocr_h, self.ocr_wmax, self.ocr_min_width, self.ocr_pad_to_max_width):
+            raise ValueError("The replacement OCR checkpoint uses incompatible preprocessing")
+        self.ocr = loaded["model"]
+        self.ocr_path = str(Path(path))
+
     # ------------------------------------------------------------------ #
     def _detect(self, image_path) -> list[dict]:
         """Run the detector on an image PATH and return boxes sorted desc.

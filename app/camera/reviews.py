@@ -29,6 +29,7 @@ class ReviewPayload(BaseModel):
     corrected_text: str = ""
     country: Literal["JORDAN", "FOREIGN", "UNKNOWN"]
     confirmed_from_pixels: bool
+    confirmed_ocr_crop: bool = False
 
 
 def reviewed_plate_parts(event_id: str, model_text: str) -> dict | None:
@@ -70,6 +71,11 @@ def _checked(payload: ReviewPayload) -> tuple[str, str]:
 def save_review(event: dict, payload: ReviewPayload) -> dict:
     """Save one opt-in review and its exact source image; never alter data/raw."""
     reviewer, normalized = _checked(payload)
+    if payload.confirmed_ocr_crop and (
+            not payload.plate_readable or payload.country != "JORDAN"
+            or len(event["result"].get("detections") or []) != 1
+            or len(event["result"].get("ocr_results") or []) != 1):
+        raise HTTPException(status_code=422, detail="OCR learning requires a checked crop of one readable Jordanian plate")
     event_id = event["id"]
     if not re.fullmatch(r"[0-9a-f]{32}", event_id):
         raise ValueError("invalid camera event ID")
@@ -89,11 +95,13 @@ def save_review(event: dict, payload: ReviewPayload) -> dict:
         "normalized_text": normalized,
         "country": payload.country,
         "confirmed_from_pixels": True,
+        "confirmed_ocr_crop": payload.confirmed_ocr_crop,
         "source_image_filename": event["filename"],
         "saved_image_filename": event_id + suffix,
         "image_sha256": hashlib.sha256(image).hexdigest(),
         "model_result": event["result"],
-        "training_status": "quarantined_pending_independent_audit",
+        "training_status": ("queued_for_ocr_learning_checks" if payload.confirmed_ocr_crop
+                            else "quarantined_pending_independent_audit"),
     }
     REVIEW_DIR.mkdir(parents=True, exist_ok=True)
     image_path = REVIEW_DIR / record["saved_image_filename"]
