@@ -10,6 +10,7 @@ import time
 from fastapi import HTTPException, Request
 
 from app.api.config import Settings
+from app.api.local_access import is_direct_loopback
 from app.camera.settings import authorize_camera_key, camera_preferences
 
 COOKIE = "anpr_camera_viewer"
@@ -57,6 +58,8 @@ def make_viewer_session(key: str | None, settings: Settings, *, local: bool = Fa
 def has_viewer_session(request: Request, settings: Settings) -> bool:
     if request.headers.get(HEADER) != "1":
         return False
+    if is_direct_loopback(request):
+        return True
     expires, separator, supplied = request.cookies.get(COOKIE, "").partition(".")
     if not separator or not expires.isascii() or not expires.isdigit() or len(expires) > 12:
         return False

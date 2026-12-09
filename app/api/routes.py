@@ -9,7 +9,6 @@ import tempfile
 import threading
 from typing import Literal
 from functools import lru_cache
-from ipaddress import ip_address
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Security, UploadFile
@@ -20,10 +19,12 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.config import get_settings
 from app.api.keys import valid_issued_key
+from app.api.local_access import is_direct_loopback
 from app.capture_exports import CaptureExport, save_export
 from app.pipeline import Pipeline
 from app.vehicle import Vehicle, VehicleStatus, vehicle_evidence
 from app.ocr.authority_regions import AuthorityReaderUnavailable
+from app.ocr.learning import active_model
 
 router = APIRouter()
 _pipeline: Pipeline | None = None
@@ -116,9 +117,13 @@ def _get_camera_pipeline() -> Pipeline:
 
 def _run_image(path: Path, filename: str, camera: bool = False) -> dict:
     with _inference_lock:
-        result = (_get_camera_pipeline() if camera else _get_pipeline()).run(path)
+        settings = get_settings()
+        pipeline = _get_camera_pipeline() if camera else _get_pipeline()
+        selected, ocr_path = active_model(settings)
+        if hasattr(pipeline, "use_ocr_checkpoint") and Path(pipeline.ocr_path) != ocr_path:
+            pipeline.use_ocr_checkpoint(ocr_path, weights_only=selected is not None)
+        result = pipeline.run(path)
         if camera:
-            settings = get_settings()
             vehicles, status = vehicle_evidence(
                 path, result["detections"], settings.vehicle_detector_path,
                 settings.vehicle_attribute_path, settings.device,
@@ -136,7 +141,7 @@ def health() -> dict:
     settings = get_settings()
     detector_ok = settings.detector_path.is_file()
     camera_detector_ok = settings.camera_detector_path is None or settings.camera_detector_path.is_file()
-    ocr_ok = settings.ocr_path.is_file()
+    ocr_ok = settings.ocr_path.is_file() and active_model(settings)[1].is_file()
     authority_ok = settings.authority_path is None or settings.authority_path.is_file()
     fallback_ok = settings.fallback_detector_path is None or settings.fallback_detector_path.is_file()
     recovery_ok = settings.recovery_detector_path is None or settings.recovery_detector_path.is_file()
@@ -271,6 +276,8 @@ _inference_key_header = APIKeyHeader(name="X-Inference-Key", auto_error=False)
 
 
 def _authorize_inference(request: Request, key: str | None = Security(_inference_key_header)) -> None:
+    if not key and is_direct_loopback(request):
+        return
     settings = get_settings()
     if settings.inference_api_key and key and hmac.compare_digest(
             key.encode(), settings.inference_api_key.encode()):
@@ -279,13 +286,7 @@ def _authorize_inference(request: Request, key: str | None = Security(_inference
         return
     if settings.inference_api_key or settings.inference_admin_key:
         raise HTTPException(status_code=401, detail="invalid inference API key")
-    try:
-        local = request.client is not None and ip_address(request.client.host).is_loopback
-        loopback_bind = ip_address(settings.host).is_loopback
-    except ValueError:
-        local = loopback_bind = False
-    if not local or not loopback_bind:
-        raise HTTPException(status_code=503, detail="inference API key required for network deployment")
+    raise HTTPException(status_code=503, detail="inference API key required for network deployment")
 
 
 @lru_cache(maxsize=16)
@@ -299,7 +300,7 @@ def load_inference_profile() -> tuple[str, dict[str, str]]:
     settings = get_settings()
     paths = {
         "primary": settings.camera_detector_path or settings.detector_path,
-        "ocr": settings.ocr_path,
+        "ocr": active_model(settings)[1],
         "fallback": settings.fallback_detector_path,
         "recovery": settings.camera_recovery_detector_path,
         "authority": settings.authority_path,
@@ -349,6 +350,10 @@ async def predict_v1(file: UploadFile = File(...), save_xml: bool = Form(False),
         raise
     finally:
         await file.close()
+    # A decision can be approved while the upload is being read. Identify the
+    # checkpoint that processed this particular request.
+    if ocr_path := result["meta"].get("ocr"):
+        checkpoints["ocr"] = _checkpoint_digest(Path(ocr_path))
     # Legacy responses carry local paths. The integration API publishes hashes instead.
     meta = {key: value for key, value in result["meta"].items()
             if key not in {"detector", "ocr", "fallback_detector", "recovery_detector"}}

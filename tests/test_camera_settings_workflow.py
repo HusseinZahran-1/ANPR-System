@@ -12,6 +12,81 @@ from app.main import app
 from app.validator.plate_parts import split_plate_text, suggest_visual_parts
 
 
+def test_portable_receiver_opens_camera_ingest_on_lan_and_reports_current_port(monkeypatch, tmp_path):
+    monkeypatch.setenv("ANPR_PORTABLE_CAMERA_RECEIVER", "1")
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    config = Settings(host="0.0.0.0", port=8000, camera_isapi_token="camera-fixture")
+    monkeypatch.setattr(settings, "get_settings", lambda: config)
+    monkeypatch.setattr(isapi2, "get_settings", lambda: config)
+    local = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+    remote = TestClient(app, base_url="http://10.0.20.98:8000", client=("10.0.20.84", 50000))
+    headers = {"X-ANPR-Local-Settings": "1"}
+
+    response = local.put("/ops/camera-settings", headers=headers, json={
+        "public_host": "10.0.20.98", "public_port": 8001, "transport": "HTTP",
+    })
+    values = response.json()
+    assert values["listener"]["restart_required"]
+    assert values["overrides"]["public_port"] == 8001
+    assert values["isapi2"]["host_port"] == 8000
+    assert values["isapi2"]["host_ip"] == "10.0.20.98"
+    assert remote.get("/health").status_code == 200
+    assert remote.get("/").status_code == 404
+    assert remote.get("/ops/camera-settings", headers=headers).status_code == 404
+    assert remote.get("/camera/isapi2/status/last").status_code == 404
+    assert remote.post("/camera/isapi2/wrong", content=b"heartbeat").status_code == 401
+    assert remote.post(values["isapi2"]["host_url"], content=b"heartbeat").json()["message"] == "heartbeat received"
+
+
+def test_export_settings_route_writes_to_selected_folder_without_changing_camera(monkeypatch, tmp_path):
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    monkeypatch.setenv("ANPR_EXPORT_DIR", str(tmp_path / "default"))
+    monkeypatch.setattr(settings, "get_settings", lambda: Settings(camera_isapi_token="camera-fixture"))
+    client = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000))
+    headers = {"X-ANPR-Local-Settings": "1"}
+    endpoint = "/ops/export-settings"
+    camera = "/ops/camera-settings"
+    assert "Export settings" in client.get("/settings").text
+    assert "Camera settings" in client.get("/camera-settings").text
+    assert client.put(camera, headers=headers, json={"isapi_alias": "gate"}).status_code == 200
+    original = client.get(camera, headers=headers).json()["isapi2"]
+    assert client.put(endpoint, headers=headers, json={"export_folder": "relative"}).status_code == 422
+    destination = tmp_path / "consumer source"
+    saved = client.put(endpoint, headers=headers, json={
+        "export_folder": str(destination), "export_name_template": "demo_{plate}", "export_xml_format": "camera",
+    })
+    assert saved.status_code == 200
+    assert saved.json()["effective_folder"] == str(destination)
+    assert client.get(camera, headers=headers).json()["isapi2"] == original
+    result = save_export(b"demo image", ".jpg", {"ocr_results": [{"text": "1234567"}]}, source="camera")
+    day = destination / result["folder"]
+    assert (day / "demo_1234567.jpg").read_bytes() == b"demo image"
+    assert ET.parse(day / "demo_1234567.xml").getroot().tag == "FTP"
+    reset = client.put(endpoint, headers=headers, json={"export_folder": ""})
+    assert reset.json()["effective_folder"] == str(tmp_path / "default")
+
+
+def test_settings_open_and_save_without_a_key_on_direct_loopback(monkeypatch, tmp_path):
+    config = Settings(site_admin_key="admin-fixture")
+    monkeypatch.setattr(settings, "get_settings", lambda: config)
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    route = "/ops/camera-settings"
+    headers = {"X-ANPR-Local-Settings": "1"}
+    local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 50000))
+
+    assert local.get(route).status_code == 401
+    assert local.get(route, headers=headers).status_code == 200
+    assert local.put(route, headers=headers, json={"export_name_template": "GATE_{plate}"}).status_code == 200
+    assert local.get(route, headers=headers).json()["overrides"]["export_name_template"] == "GATE_{plate}"
+    assert local.get(route, headers={**headers, "Forwarded": "for=192.0.2.10"}).status_code == 401
+    assert local.get(route, headers={**headers, "Host": "example.test"}).status_code == 401
+
+    remote = TestClient(app, base_url="http://localhost", client=("192.0.2.10", 50000))
+    assert remote.get(route, headers=headers).status_code == 401
+    assert remote.put(route, headers=headers, json={"isapi_enabled": False}).status_code == 401
+    assert remote.get(route, headers={"X-Site-Admin-Key": "admin-fixture"}).status_code == 200
+
+
 def test_isapi_settings_and_export_template_follow_operator_changes(monkeypatch, tmp_path):
     config = Settings(site_admin_key="admin-fixture", camera_isapi_token="camera-fixture")
     monkeypatch.setattr(settings, "get_settings", lambda: config)

@@ -9,12 +9,11 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: radial-gradient(ellipse at 90% 0, #163944 0, transparent 58%), var(--bg); color: var(--text); font: 15px/1.5 "Segoe UI", sans-serif; }
     main { max-width: 1050px; margin: auto; padding: 28px 20px 60px; }
-    nav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; margin-bottom: 24px; }
-    nav strong { margin-right: auto; }
     a { color: var(--accent); }
     h1 { font-size: clamp(2rem, 6vw, 3.2rem); margin: 0 0 16px; }
     h2 { font-size: 1.25rem; margin: 0 0 12px; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    body[data-access="local"] .grid { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
     .card { min-width: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--card); padding: 20px; }
     form { display: grid; gap: 10px; }
     label { display: grid; gap: 4px; color: var(--muted); }
@@ -36,17 +35,9 @@
 </head>
 <body>
 <main>
-  <nav aria-label="Main navigation">
-    <strong><a href="/">JORDAN ANPR</a></strong>
-    <a href="/demo">Image demo</a>
-    <a href="/live">Live camera</a>
-    <a href="/docs">OpenAPI</a>
-    <a href="/settings">Settings</a>
-  </nav>
   <h1>API console</h1>
-  <p><a href="/settings#save-settings">Configure the ISAPI2 receiver, export filenames and XML format</a></p>
   <div class="grid">
-    <section class="card">
+    <section class="card" data-remote-only>
       <h2>Manage inference keys</h2>
       <form id="generate">
         <label>Administrator key
@@ -68,7 +59,7 @@
     <section class="card">
       <h2>Test an inference request</h2>
       <form id="try-request">
-        <label>Inference API key
+        <label data-remote-only>Inference API key
           <input id="api-key" type="password" autocomplete="off" required>
         </label>
         <label>JPEG or PNG image

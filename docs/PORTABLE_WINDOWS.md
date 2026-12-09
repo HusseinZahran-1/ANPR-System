@@ -9,15 +9,20 @@ The bundle includes Python, dependencies and local weights. The NVIDIA edition
 ships a CUDA-enabled PyTorch runtime. With a compatible driver it selects a GPU
 automatically and prints its name in the console. If that runtime cannot execute
 a GPU probe, the default `DEVICE=auto` selects the CPU. The lightweight CPU
-edition uses the CPU. Both open a free loopback port and print the local URL.
-The dashboard and `/docs` are served on that address. For integration on the same
-computer, open `/api` and use `INFERENCE_ADMIN_KEY` from `data/portable.env`
-to issue a client key. Send that key as `X-Inference-Key` and multipart
+edition uses the CPU. Both open the local dashboard at `http://127.0.0.1:8000/`
+on a fresh installation. The camera receiver also listens on the computer's
+IPv4 network interfaces. Only camera ingestion and `/health` are served over
+the LAN. On the receiver PC, use `/api` to test without a key. Send a multipart
 `file` to `POST /v1/predict`. Optional `export_mode` is `image`, `xml`, or `both`.
-`/settings` uses `SITE_ADMIN_KEY` from the same private file.
 
-The launcher is for local testing. A physical camera or backend on a different
-computer needs a separate network deployment using the deployment guide.
+To connect a camera, open **Camera settings** on the receiver PC. Set the host
+field to that PC's IP address as seen from the camera network. Use HTTP, port
+8000, the generated Host URL and Detection Picture in the camera's ISAPI2
+settings. Confirm from a device on the camera network that the receiver's
+`/health` responds, and send a capture. A saved Host Port is applied on the
+next startup. `--port` overrides it for that run, and `--local-only` limits
+the service to the receiver PC. On an existing installation, carry forward
+`data/portable.env` with the rest of `data` to keep the camera's current URL token.
 The demo's captures and exports go under `data/` in the extracted folder.
 Use `VERSION.json` to check the package version, Git revision, Torch runtime
 and model checksums. To select a particular visible GPU use
@@ -28,10 +33,8 @@ inference response's `meta.device` to confirm the selected device.
 For an isolated OCR comparison the bundle also supports
 `OCR_LAYOUT_MODE=rectify_unfold_compact_v6` in its `.env`.
 
-The source repository contains the packaging scripts. The developer bundle
-includes model weights and is intended for private handoff to authorized
-recipients. Verify the project and dependency redistribution terms before
-publishing any binary release. The bundle ships with an empty capture history.
+The source repository contains the packaging scripts. The bundle includes model
+weights and ships with an empty capture history.
 
 ## Rebuild
 

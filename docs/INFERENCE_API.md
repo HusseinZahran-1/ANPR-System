@@ -40,17 +40,14 @@ profile, checkpoint hashes and settings in `meta` together to track changes in
 inference behavior. `/predict` keeps the general profile and `/demo/predict`
 uses the gate profile.
 
-Supply a dedicated `INFERENCE_API_KEY` when binding to a network interface.
-Clients send it as `X-Inference-Key`. With no inference key or admin key configured, v1 accepts only
-direct loopback access with a loopback bind. Set a key before putting the service
-behind any proxy, terminate HTTPS there for remote backend clients, and route
-only the intended endpoints. The legacy upload routes retain their existing
-access behavior. Camera credentials have separate scope.
+Direct requests to `localhost` or `127.0.0.1` from the ANPR computer can use v1
+without a key. For network clients, configure `INFERENCE_API_KEY` and send it as
+`X-Inference-Key`. Configure HTTPS and the service routes before proxying the
+API for a remote backend. Camera credentials have separate scope.
 
 ## Client examples
 
-The examples use a provisioned key. For direct loopback with an empty server key,
-omit the header.
+The examples show the network header. Omit it for direct loopback calls.
 
 ```bash
 curl --fail-with-body --connect-timeout 5 --max-time 60 \
@@ -114,8 +111,9 @@ The gate profile can also return [optional vehicle evidence](VEHICLE_ATTRIBUTES.
 
 ## API console and issued keys
 
-Open `/api` to generate, list, test and revoke inference keys. Configure a
-separate `INFERENCE_ADMIN_KEY` privately. Key-management calls use
+Open `/api` to test inference directly on the ANPR computer. The API console
+on network connections also exposes key management. Configure a separate
+`INFERENCE_ADMIN_KEY` privately for those clients. Key-management calls use
 `X-Inference-Admin-Key`; they return the new client key only once. The database
 stores SHA-256 digests and key metadata. Set `INFERENCE_KEY_DB` to relocate it.
 Existing `INFERENCE_API_KEY` clients continue working. Issued keys grant

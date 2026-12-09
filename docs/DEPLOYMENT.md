@@ -34,11 +34,11 @@ differs. HTTPS requires an independently configured TLS listener or proxy.
 Disable proxy access logs for the tokenized ISAPI2 route. The manual launcher
 disables its own access logging.
 
-Use `/live` and enter the camera key from the private deployment environment.
-**Show camera settings** reveals the tokenized path in the authenticated
-session. A developer bridge sends multipart `file` and optional `camera_id`
-to `/camera/events` with `X-Camera-Key`. The operator provisions that key
-privately. License plate uploads from another backend use the dedicated
+Open `/live` from `localhost` or `127.0.0.1` on the ANPR computer to start the
+live view directly. Network viewers sign in with the camera key.
+**Show camera settings** reveals the tokenized ISAPI2 path. A developer bridge
+sends multipart `file` and optional `camera_id` to `/camera/events`. Bridges on
+another device send `X-Camera-Key`. License plate uploads from another backend use the dedicated
 [inference API](INFERENCE_API.md).
 
 Historical phase inputs, experiment directories and versioned reports remain in

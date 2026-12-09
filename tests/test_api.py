@@ -446,6 +446,7 @@ def test_export_without_a_plate_uses_anpr_and_capture_id(monkeypatch, tmp_path):
     from app.capture_exports import save_export
 
     monkeypatch.setenv("ANPR_EXPORT_DIR", str(tmp_path))
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
     result = save_export(png_bytes(), ".png", {"ocr_results": []}, source="upload")
     base = f"ANPR_{result['id']}_Unknown"
     assert result["image_filename"] == base + ".png"

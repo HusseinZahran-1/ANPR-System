@@ -52,5 +52,4 @@
 .result-fields .vehicle-color { border-color: #8c7944; }
 .result-fields .vehicle-make { grid-column: 1 / -1; }
 .export-note { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
-.view-links { display: flex; gap: 12px; flex-wrap: wrap; }
 .api-link { color: var(--accent); }

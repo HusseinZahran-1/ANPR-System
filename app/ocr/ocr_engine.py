@@ -162,7 +162,7 @@ def build_from_checkpoint(ckpt: dict) -> CRNN:
     return model
 
 
-def load_crnn_checkpoint(path, device=None) -> dict:
+def load_crnn_checkpoint(path, device=None, *, weights_only=False) -> dict:
     """Load a Phase 8 OCR checkpoint into eval mode.
 
     Returns a dict with ``model`` (``CRNN`` in eval mode, moved to ``device``),
@@ -171,7 +171,7 @@ def load_crnn_checkpoint(path, device=None) -> dict:
     """
     from app.device import resolve_device
     dev = torch.device(device or resolve_device())
-    ckpt = torch.load(str(Path(path)), map_location="cpu", weights_only=False)
+    ckpt = torch.load(str(Path(path)), map_location="cpu", weights_only=weights_only)
     model = build_from_checkpoint(ckpt)
     model.to(dev).eval()
     return {

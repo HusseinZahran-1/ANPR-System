@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 from typing import Literal
 import re
-from tempfile import TemporaryDirectory
 from uuid import uuid4
 from xml.etree import ElementTree as ET
 from zoneinfo import ZoneInfo
@@ -185,21 +184,28 @@ def capture_basename(preferences, result: dict, capture_id: str, stamp: str,
     return export_basename(result, capture_id)
 
 
-def export_root() -> Path:
-    return resolve_path(os.getenv("ANPR_EXPORT_DIR") or "data/processed/anpr_exports")
+def export_root(preferences=None) -> Path:
+    if preferences is None:
+        from app.camera.settings import camera_preferences
+
+        preferences, _ = camera_preferences()
+    return resolve_path(preferences.export_folder or os.getenv("ANPR_EXPORT_DIR") or "data/processed/anpr_exports")
 
 
 def export_location(previous: dict) -> dict:
     """Resolve an older live event through the local migration index, when available."""
     if "folder" in previous:
         return previous
-    index = export_root() / ".legacy-index.json"
-    if not index.is_file():
-        return previous
-    try:
-        return json.loads(index.read_text(encoding="utf-8")).get(previous.get("id"), previous)
-    except (OSError, json.JSONDecodeError):
-        return previous
+    fallback = resolve_path(os.getenv("ANPR_EXPORT_DIR") or "data/processed/anpr_exports")
+    for folder in dict.fromkeys((export_root(), fallback)):
+        index = folder / ".legacy-index.json"
+        try:
+            location = json.loads(index.read_text(encoding="utf-8")).get(previous.get("id"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if location is not None:
+            return location
+    return previous
 
 
 def _reserve_name(folder: Path, basename: str) -> Path | None:
@@ -253,7 +259,7 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
     stamp = local.strftime("%Y%m%d%H%M%S%f")[:-3]
     day = local.date().isoformat()
     basename = capture_basename(preferences, result, capture_id, stamp, camera_id)
-    folder = export_root() / day
+    folder = export_root(preferences) / day
     folder.mkdir(parents=True, exist_ok=True)
 
     reservation = _reserve_name(folder, basename)
@@ -289,23 +295,28 @@ def save_export(image: bytes, suffix: str, result: dict, *, source: str,
             else:
                 xml = _xml(export, image, result, source, captured.isoformat(), camera_id)
             files.append((export.xml_filename, xml))
-        with TemporaryDirectory(prefix=".pending-", dir=folder) as temporary:
-            staging = Path(temporary)
+        # Stage directly in the final directory so Windows files inherit the
+        # export folder's ACL, even when publication uses an atomic rename.
+        staged = []
+        published = []
+        try:
             for name, content in files:
-                with (staging / name).open("xb") as stream:
+                pending = folder / f".pending-{uuid4().hex}.tmp"
+                with pending.open("xb") as stream:
+                    staged.append((pending, folder / name))
                     stream.write(content)
                     stream.flush()
                     os.fsync(stream.fileno())
-            published = []
-            try:
-                for name, _ in files:
-                    destination = folder / name
-                    (staging / name).replace(destination)
-                    published.append(destination)
-            except OSError:
-                for destination in published:
-                    destination.unlink(missing_ok=True)
-                raise
+            for pending, destination in staged:
+                pending.replace(destination)
+                published.append(destination)
+        except OSError:
+            for destination in published:
+                destination.unlink(missing_ok=True)
+            raise
+        finally:
+            for pending, _ in staged:
+                pending.unlink(missing_ok=True)
     finally:
         if plate_reservation is not None:
             plate_reservation.unlink(missing_ok=True)
