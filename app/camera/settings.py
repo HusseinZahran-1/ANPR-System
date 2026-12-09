@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Securi
 from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, field_validator
 
-from app.api.config import Settings, get_settings, resolve_path
+from app.api.config import DEFAULT_PORT, Settings, get_settings, resolve_path
 from app.api.local_access import is_direct_loopback
 from app.export_names import validate_template
 
@@ -121,8 +121,9 @@ def camera_destination(settings: Settings, preferences: CameraPreferences | None
                 host = connection.getsockname()[0]
         except OSError:
             host = ""
-    port = preferences.public_port or settings.camera_public_port or settings.port
-    transport = preferences.transport or settings.camera_public_transport
+    portable = os.getenv("ANPR_PORTABLE_CAMERA_RECEIVER") == "1"
+    port = settings.port if portable else preferences.public_port or settings.camera_public_port or settings.port
+    transport = "HTTP" if portable else preferences.transport or settings.camera_public_transport
     bridge = f"/camera/bridge/{preferences.bridge_alias}" if preferences.bridge_alias else DEFAULT_BRIDGE
     authority = f"[{host}]" if ":" in host else host
     origin = f"{transport.lower()}://{authority}:{port}" if host else None
@@ -162,9 +163,13 @@ def isapi_destination(settings: Settings, preferences: CameraPreferences) -> dic
 
 
 def _describe(settings: Settings, preferences: CameraPreferences, digest: str) -> dict:
-    return {"overrides": preferences.model_dump(), "effective": camera_destination(settings, preferences),
-            "isapi2": isapi_destination(settings, preferences),
-            "camera_key_configured": bool(digest or settings.camera_api_key), "canonical_path": DEFAULT_BRIDGE}
+    result = {"overrides": preferences.model_dump(), "effective": camera_destination(settings, preferences),
+              "isapi2": isapi_destination(settings, preferences),
+              "camera_key_configured": bool(digest or settings.camera_api_key), "canonical_path": DEFAULT_BRIDGE}
+    if os.getenv("ANPR_PORTABLE_CAMERA_RECEIVER") == "1":
+        result["listener"] = {"address": settings.host, "port": settings.port, "transport": "HTTP",
+                              "restart_required": (preferences.public_port or DEFAULT_PORT) != settings.port}
+    return result
 
 
 @router.get("", dependencies=[Depends(_require_admin)])

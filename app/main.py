@@ -3,13 +3,16 @@
 from pathlib import Path
 import asyncio
 from contextlib import asynccontextmanager, suppress
+import os
+import re
 
 from fastapi import FastAPI, Request
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.keys import router as keys_router
+from app.api.local_access import is_direct_loopback
 from app.api.routes import router
 from app.camera.routes import router as camera_router
 from app.camera.settings import export_router, router as camera_settings_router
@@ -51,6 +54,20 @@ app.include_router(export_router)
 app.include_router(isapi2_router)
 app.include_router(learning_router)
 app.mount("/assets", StaticFiles(directory=Path(__file__).parent / "demo" / "assets"), name="assets")
+
+
+@app.middleware("http")
+async def portable_lan_access(request: Request, call_next):
+    """The portable LAN listener serves camera ingestion and readiness only."""
+    if os.getenv("ANPR_PORTABLE_CAMERA_RECEIVER") == "1" and not is_direct_loopback(request):
+        path = request.url.path
+        ingest = request.method == "POST" and re.fullmatch(
+            r"/camera/(?:events|bridge/[^/]+|isapi2/[^/]+(?:/[^/]+)?)", path,
+        )
+        readiness = request.method in {"GET", "HEAD"} and path == "/health"
+        if not ingest and not readiness:
+            return JSONResponse({"detail": "Open the ANPR dashboard on the receiver computer."}, status_code=404)
+    return await call_next(request)
 
 
 for page_path, _, filename in PAGES:

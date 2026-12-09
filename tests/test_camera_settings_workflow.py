@@ -12,6 +12,32 @@ from app.main import app
 from app.validator.plate_parts import split_plate_text, suggest_visual_parts
 
 
+def test_portable_receiver_opens_camera_ingest_on_lan_and_reports_current_port(monkeypatch, tmp_path):
+    monkeypatch.setenv("ANPR_PORTABLE_CAMERA_RECEIVER", "1")
+    monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
+    config = Settings(host="0.0.0.0", port=8000, camera_isapi_token="camera-fixture")
+    monkeypatch.setattr(settings, "get_settings", lambda: config)
+    monkeypatch.setattr(isapi2, "get_settings", lambda: config)
+    local = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
+    remote = TestClient(app, base_url="http://10.0.20.98:8000", client=("10.0.20.84", 50000))
+    headers = {"X-ANPR-Local-Settings": "1"}
+
+    response = local.put("/ops/camera-settings", headers=headers, json={
+        "public_host": "10.0.20.98", "public_port": 8001, "transport": "HTTP",
+    })
+    values = response.json()
+    assert values["listener"]["restart_required"]
+    assert values["overrides"]["public_port"] == 8001
+    assert values["isapi2"]["host_port"] == 8000
+    assert values["isapi2"]["host_ip"] == "10.0.20.98"
+    assert remote.get("/health").status_code == 200
+    assert remote.get("/").status_code == 404
+    assert remote.get("/ops/camera-settings", headers=headers).status_code == 404
+    assert remote.get("/camera/isapi2/status/last").status_code == 404
+    assert remote.post("/camera/isapi2/wrong", content=b"heartbeat").status_code == 401
+    assert remote.post(values["isapi2"]["host_url"], content=b"heartbeat").json()["message"] == "heartbeat received"
+
+
 def test_export_settings_route_writes_to_selected_folder_without_changing_camera(monkeypatch, tmp_path):
     monkeypatch.setenv("CAMERA_SETTINGS_DB", str(tmp_path / "settings.sqlite3"))
     monkeypatch.setenv("ANPR_EXPORT_DIR", str(tmp_path / "default"))

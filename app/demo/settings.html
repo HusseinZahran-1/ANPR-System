@@ -42,6 +42,7 @@
           <label>Version<select id="transport"><option value="">Deployment default</option><option>HTTP</option><option>HTTPS</option></select></label>
           <label>Host port<input id="public-port" type="number" min="1" max="65535" placeholder="Deployment default"></label>
         </div>
+        <p id="listener-status" class="muted" role="status" hidden></p>
         <label>Host IP address or domain name<input id="public-host" placeholder="Receiver IP or DNS name"></label>
         <label>Host URL alias<input id="isapi-alias" pattern="/?[a-z0-9][a-z0-9\-]{0,39}" maxlength="41" placeholder="/test"></label>
         <div class="compact-fields">

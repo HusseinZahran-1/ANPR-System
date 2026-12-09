@@ -38,11 +38,19 @@ el('copy-isapi').addEventListener('click', async () => {
 
 function show(settings) {
   const values = settings.overrides;
+  const listener = settings.listener;
   el('public-host').value = values.public_host;
   el('public-host').placeholder = settings.effective.host || 'Receiver IP or DNS name';
   el('public-port').value = values.public_port ?? '';
   el('public-port').placeholder = settings.effective.port;
-  el('transport').value = values.transport ?? '';
+  el('transport').value = listener ? listener.transport : values.transport ?? '';
+  el('transport').disabled = Boolean(listener);
+  el('listener-status').hidden = !listener;
+  if (listener) {
+    const scope = listener.address === '127.0.0.1' ? 'Local-only' : 'Camera receiver';
+    const restart = listener.restart_required ? ' Restart ANPR to apply the saved port.' : '';
+    el('listener-status').textContent = `${scope} listening on HTTP port ${listener.port}.${restart}`;
+  }
   el('bridge-alias').value = values.bridge_alias;
   activeIsapi = settings.isapi2;
   el('isapi-enabled').checked = activeIsapi.enabled;
